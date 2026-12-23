@@ -59,6 +59,9 @@ class Player extends ChangeNotifier {
 
   /// Si la persona quiere que suene, aunque todavía esté cargando.
   bool get wanted => _wanted;
+
+  /// Si todavía no empezó a sonar lo que se eligió.
+  bool get starting => _loading;
   bool get loading => _loading || (_wanted && _engine.state.value.buffering);
   bool get hasNext => _queue.neighbor(1, _repeat) != null;
   Size get videoSize => _engine.state.value.size;

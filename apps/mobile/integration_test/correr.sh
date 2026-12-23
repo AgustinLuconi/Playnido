@@ -8,9 +8,14 @@ FOTOS=build/fotos
 mkdir -p "$FOTOS"
 
 revisar_sesion() {
-  # Lo que Android sabe de la reproducción es lo que muestra en la pantalla bloqueada.
-  adb shell dumpsys media_session > "$FOTOS/sesion.txt"
-  adb shell dumpsys power | grep -m1 mWakefulness= > "$FOTOS/pantalla.txt" || true
+  # Lo que Android sabe de la reproducción es lo que muestra en la pantalla bloqueada. Se mira
+  # varias veces porque justo al apagarse puede estar cargando un instante.
+  adb shell dumpsys power | grep mWakefulness= > "$FOTOS/pantalla.txt" || true
+  for _ in 1 2 3 4 5 6; do
+    adb shell dumpsys media_session > "$FOTOS/sesion.txt"
+    grep -A12 "package=$APP" "$FOTOS/sesion.txt" | grep " state=" || true
+    sleep 1
+  done
 }
 
 atender() {
@@ -19,8 +24,8 @@ atender() {
     apagar) adb shell input keyevent KEYCODE_SLEEP; sleep 2; revisar_sesion ;;
     prender) adb shell input keyevent KEYCODE_WAKEUP; sleep 3 ;;
     desbloquear) adb shell wm dismiss-keyguard ;;
-    "abrir avisos") adb shell cmd statusbar expand-notifications; sleep 3 ;;
-    "cerrar avisos") adb shell cmd statusbar collapse ;;
+    "abrir avisos") adb shell input swipe 360 5 360 1300 500; sleep 3 ;;
+    "cerrar avisos") adb shell input keyevent KEYCODE_BACK ;;
     pausa) adb shell cmd media_session dispatch pause ;;
     sigue) adb shell cmd media_session dispatch play ;;
     inicio) adb shell input keyevent KEYCODE_HOME ;;
@@ -37,6 +42,7 @@ adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb logcat -v raw -s flutter:I | while read -r linea; do
   case "$linea" in
+    "ESTADO "*) echo "  $linea" ;;
     "PEDIDO "*)
       echo "→ ${linea#PEDIDO }"
       atender "${linea#PEDIDO }" < /dev/null || true

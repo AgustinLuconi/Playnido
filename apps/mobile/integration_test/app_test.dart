@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:playnido/account.dart';
 import 'package:playnido/main.dart' as app;
+import 'package:playnido/player/player.dart';
 import 'package:playnido/ui/home_page.dart';
 import 'package:playnido/ui/player_bar.dart';
 
@@ -79,7 +80,16 @@ void main() {
     await tap(find.text('Primer tema'));
     await untilPlaying('suena el primer tema');
     await ask('foto musica');
+    void trace() {
+      final Player(:playing, :wanted, :loading, :starting) = player;
+      Zone.root.print(
+        'ESTADO ${position()} suena=$playing quiere=$wanted carga=$loading arranca=$starting',
+      );
+    }
+
+    player.addListener(trace);
     await ask('apagar');
+    player.removeListener(trace);
     await until('la app deja de verse', () => binding.lifecycleState != AppLifecycleState.resumed);
     final asleep = position();
     await wait(6000);
