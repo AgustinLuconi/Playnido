@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+import argparse
+import getpass
+import logging
+import os
+import sys
+
+from app import accounts, worker
+from app.config import get_settings
+from app.db import session_factory
+from app.models import Role
+from app.storage import get_storage
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="media", description="Tareas de administración")
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("worker", help="Convierte los archivos que se suben")
+    commands.add_parser("invitar", help="Crea un enlace de invitación")
+    admin = commands.add_parser("crear-admin", help="Crea la primera cuenta")
+    admin.add_argument("--email", required=True)
+    admin.add_argument("--nombre", required=True)
+    args = parser.parse_args()
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    settings = get_settings()
+
+    if args.command == "worker":
+        try:
+            worker.run_forever(session_factory(), get_storage(), settings)
+        except KeyboardInterrupt:
+            return 0
+    with session_factory()() as db:
+        if args.command == "invitar":
+            url, invite = accounts.create_invite(db, settings, None)
+            print(url)
+            print(f"Vence el {invite.expires_at:%d/%m/%Y}")
+            return 0
+        password = os.environ.get("APP_ADMIN_PASSWORD") or getpass.getpass("Contraseña: ")
+        if len(password) < 10:
+            print("La contraseña tiene que tener al menos 10 caracteres.", file=sys.stderr)
+            return 1
+        try:
+            accounts.create_user(
+                db, email=args.email, name=args.nombre, password=password, role=Role.ADMIN
+            )
+        except accounts.AccountError as error:
+            print(error, file=sys.stderr)
+            return 1
+        db.commit()
+        print("Cuenta creada.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

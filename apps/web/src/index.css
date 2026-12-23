@@ -1,0 +1,98 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/gabarito';
+
+/* Los colores salen de huevos de aves de acá: el turquesa de la martineta y la yema. */
+:root {
+  color-scheme: light dark;
+  --c-shell: light-dark(#eaf1ec, #0f1e1c);
+  --c-lift: light-dark(#ffffff, #182b28);
+  --c-ink: light-dark(#12302c, #e4efe9);
+  --c-soft: light-dark(#4a6660, #9db8b0);
+  --c-line: light-dark(#cbdad2, #2a423d);
+  --c-teal: light-dark(#0d6f64, #7fd0c1);
+  --c-on-teal: light-dark(#ffffff, #0f1e1c);
+  --c-yolk: light-dark(#e09a12, #f4bd45);
+  --c-alert: light-dark(#a3283c, #ff9dab);
+}
+
+@theme inline {
+  --color-shell: var(--c-shell);
+  --color-lift: var(--c-lift);
+  --color-ink: var(--c-ink);
+  --color-soft: var(--c-soft);
+  --color-line: var(--c-line);
+  --color-teal: var(--c-teal);
+  --color-on-teal: var(--c-on-teal);
+  --color-yolk: var(--c-yolk);
+  --color-alert: var(--c-alert);
+  --font-sans: 'Gabarito Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background: var(--c-shell);
+    color: var(--c-ink);
+    font-size: 1.0625rem;
+    line-height: 1.45;
+  }
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--c-yolk);
+    outline-offset: 2px;
+  }
+  dialog::backdrop {
+    background: rgb(8 20 18 / 55%);
+  }
+}
+
+@layer components {
+  .btn,
+  .btn-main,
+  .btn-quiet {
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold transition-colors disabled:opacity-60;
+  }
+  .btn-main {
+    @apply bg-teal text-on-teal hover:bg-ink hover:text-shell;
+  }
+  .btn-quiet {
+    @apply text-ink hover:bg-line;
+  }
+  .btn-icon {
+    @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-line disabled:opacity-40;
+  }
+  .field {
+    @apply mt-1 block min-h-12 w-full rounded-lg border border-soft bg-lift px-3 text-ink;
+  }
+  .range {
+    @apply h-6 w-full cursor-pointer appearance-none bg-transparent;
+    --fill: 0%;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--c-yolk) var(--fill), var(--c-line) var(--fill));
+  }
+  .range::-moz-range-track {
+    height: 6px;
+    border-radius: 3px;
+    background: linear-gradient(to right, var(--c-yolk) var(--fill), var(--c-line) var(--fill));
+  }
+  .range::-webkit-slider-thumb {
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--c-ink);
+  }
+  .range::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--c-ink);
+  }
+}
