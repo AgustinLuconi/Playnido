@@ -19,6 +19,8 @@ atender() {
     apagar) adb shell input keyevent KEYCODE_SLEEP; sleep 2; revisar_sesion ;;
     prender) adb shell input keyevent KEYCODE_WAKEUP; sleep 3 ;;
     desbloquear) adb shell wm dismiss-keyguard ;;
+    "abrir avisos") adb shell cmd statusbar expand-notifications; sleep 3 ;;
+    "cerrar avisos") adb shell cmd statusbar collapse ;;
     pausa) adb shell cmd media_session dispatch pause ;;
     sigue) adb shell cmd media_session dispatch play ;;
     inicio) adb shell input keyevent KEYCODE_HOME ;;
@@ -49,7 +51,10 @@ flutter test integration_test/app_test.dart --reporter expanded -d emulator-5554
   --dart-define=E2E_EMAIL="$E2E_EMAIL" \
   --dart-define=E2E_PASSWORD="$E2E_PASSWORD"
 
+SESION="$(grep -A12 "package=$APP" "$FOTOS/sesion.txt" || true)"
+echo "Pantalla: $(cat "$FOTOS/pantalla.txt")"
+echo "$SESION"
 grep -q "Asleep\|Dozing" "$FOTOS/pantalla.txt"
-grep -A12 "$APP" "$FOTOS/sesion.txt" | grep -q "state=PLAYING\|state=3"
-grep -q "Primer tema" "$FOTOS/sesion.txt"
+grep -q "state=PLAYING\|state=3" <<< "$SESION"
+grep -q "Primer tema" <<< "$SESION"
 echo "Con la pantalla apagada, Android mostraba el tema sonando."

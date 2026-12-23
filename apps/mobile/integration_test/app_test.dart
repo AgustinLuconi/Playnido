@@ -95,9 +95,11 @@ void main() {
     await ask('sigue');
     await untilPlaying('sigue desde afuera');
     await ask('prender');
-    await ask('foto bloqueada');
     await ask('desbloquear');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
+    await ask('abrir avisos');
+    await ask('foto controles');
+    await ask('cerrar avisos');
 
     // Descarga un tema y un video.
     final song = account.library.music.firstWhere((item) => item.title == 'Primer tema');
