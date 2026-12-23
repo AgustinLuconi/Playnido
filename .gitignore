@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+*.tsbuildinfo
+test-results/
+playwright-report/
+
+# Entorno
+.env
+.env.*
+!.env.example
+
+# Archivos subidos en desarrollo
+apps/api/storage/
+
+# Editor y sistema
+.DS_Store
+.idea/
+.vscode/
