@@ -6,6 +6,8 @@ import logging
 import os
 import sys
 
+from email_validator import EmailNotValidError, validate_email
+
 from app import accounts, worker
 from app.config import get_settings
 from app.db import session_factory
@@ -22,6 +24,11 @@ def main() -> int:
     admin.add_argument("--email", required=True)
     admin.add_argument("--nombre", required=True)
     args = parser.parse_args()
+    if args.command == "crear-admin":
+        try:  # La misma regla que usa el inicio de sesión: si no, la cuenta no podría entrar.
+            validate_email(args.email, check_deliverability=False)
+        except EmailNotValidError:
+            parser.error(f"El email {args.email} no es válido.")
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     settings = get_settings()

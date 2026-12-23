@@ -72,7 +72,7 @@ jobs:
     name: App completa (Docker y navegador)
     runs-on: ubuntu-latest
     env:
-      E2E_EMAIL: admin@playnido.test
+      E2E_EMAIL: admin@test.com
       E2E_BASE_URL: http://localhost:8080
     steps:
       - uses: actions/checkout@v4
