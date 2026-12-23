@@ -31,7 +31,11 @@ adb shell settings put global window_animation_scale 0
 adb logcat -c
 adb logcat -v raw -s flutter:I | while read -r linea; do
   case "$linea" in
-    "PEDIDO "*) echo "→ ${linea#PEDIDO }"; atender "${linea#PEDIDO }" < /dev/null || true ;;
+    "PEDIDO "*)
+      echo "→ ${linea#PEDIDO }"
+      atender "${linea#PEDIDO }" < /dev/null || true
+      adb shell run-as "$APP" touch files/hecho < /dev/null
+      ;;
   esac
 done &
 trap 'kill $! 2>/dev/null || true; adb logcat -d > "$FOTOS/registro.txt" || true' EXIT

@@ -42,12 +42,12 @@ with tempfile.TemporaryDirectory() as folder:
     # La biblioteca muestra primero lo más nuevo.
     for name, tone in (("Segundo tema", 440), ("Primer tema", 330)):
         path = Path(folder, f"{name}.mp3")
-        ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=60",
+        ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180",
                "-metadata", f"title={name}", "-metadata", "artist=Prueba", str(path))
         upload(path)
     video = Path(folder, "Un video.mp4")
-    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=90",
-           "-f", "lavfi", "-i", "sine=frequency=220:duration=90",
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=180",
+           "-f", "lavfi", "-i", "sine=frequency=220:duration=180",
            "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
            str(video))
     upload(video)

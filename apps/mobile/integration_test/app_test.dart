@@ -5,10 +5,12 @@
 library;
 
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:playnido/account.dart';
 import 'package:playnido/main.dart' as app;
 import 'package:playnido/ui/home_page.dart';
@@ -34,10 +36,15 @@ void main() {
       }
     }
 
-    Future<void> ask(String action, [int milliseconds = 4000]) async {
+    // `correr.sh` deja este archivo cuando terminó lo que se le pidió.
+    final done = File('${(await getApplicationSupportDirectory()).path}/hecho');
+
+    Future<void> ask(String action) async {
+      if (done.existsSync()) done.deleteSync();
       // Por fuera de la prueba, que se guarda lo impreso: así llega al registro de Android.
       Zone.root.print('PEDIDO $action');
-      await wait(milliseconds);
+      await until('se cumple "$action"', done.existsSync, seconds: 90);
+      await wait(1000);
     }
 
     Future<void> tap(Finder finder) async {
@@ -72,7 +79,7 @@ void main() {
     await untilPlaying('suena el primer tema');
     await ask('foto musica');
     await ask('apagar');
-    expect(binding.lifecycleState, isNot(AppLifecycleState.resumed));
+    await until('la app deja de verse', () => binding.lifecycleState != AppLifecycleState.resumed);
     final asleep = position();
     await wait(6000);
     expect(player.current!.title, 'Primer tema');
@@ -87,7 +94,7 @@ void main() {
     await ask('sigue');
     await untilPlaying('sigue desde afuera');
     await ask('foto bloqueada');
-    await ask('prender', 6000);
+    await ask('prender');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
 
     // Descarga un tema y un video.
@@ -112,10 +119,10 @@ void main() {
     await until('baja a 480', () => player.videoSize.height == 480);
     await untilPlaying('sigue en 480');
     await ask('foto video');
-    await ask('inicio', 5000);
+    await ask('inicio');
     await untilPlaying('sigue en la ventana flotante');
     await ask('foto flotante');
-    await ask('volver', 5000);
+    await ask('volver');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
 
     // Solo audio.
@@ -128,7 +135,7 @@ void main() {
     await account.downloads.add(video);
     await until('baja de nuevo', () => account.downloads.isReady(video.id), seconds: 90);
     await player.stop();
-    await ask('cortar internet', 6000);
+    await ask('cortar internet');
     await account.library.refresh();
     expect(account.library.offline, isTrue);
     await player.playAll([song]);
@@ -140,8 +147,11 @@ void main() {
 
     // Lo que se vio sin internet llega al servidor cuando vuelve.
     await player.pause();
-    await ask('volver internet', 8000);
-    await account.library.refresh();
+    await ask('volver internet');
+    for (var i = 0; i < 20 && account.library.offline; i++) {
+      await wait(1000);
+      await account.library.refresh();
+    }
     expect(account.library.offline, isFalse);
     expect(account.library[video.id]!.position, greaterThan(1));
   });

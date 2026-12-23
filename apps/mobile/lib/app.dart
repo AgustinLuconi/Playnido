@@ -122,24 +122,27 @@ class _AppState extends State<App> with WidgetsBindingObserver {
           : account == null
           ? LoginPage(onLogin: _login, notice: _notice, server: _lastServer)
           : HomePage(account: account, onLogout: () => _leave(forget: true)),
-      builder: (context, child) => account == null
-          ? child!
-          : ValueListenableBuilder(
-              valueListenable: widget.floating.active,
-              builder: (context, floating, _) => Stack(
-                children: [
-                  // La app sigue armada abajo, así al volver está todo donde estaba.
-                  Offstage(
-                    offstage: floating,
-                    child: FloatingScope(floating: widget.floating, child: child!),
-                  ),
-                  if (floating)
-                    Positioned.fill(
-                      child: ColoredBox(color: Colors.black, child: account.player.view()),
+      builder: (context, child) => AnnotatedRegion(
+        value: systemBars(Theme.brightnessOf(context)),
+        child: account == null
+            ? child!
+            : ValueListenableBuilder(
+                valueListenable: widget.floating.active,
+                builder: (context, floating, _) => Stack(
+                  children: [
+                    // La app sigue armada abajo, así al volver está todo donde estaba.
+                    Offstage(
+                      offstage: floating,
+                      child: FloatingScope(floating: widget.floating, child: child!),
                     ),
-                ],
+                    if (floating)
+                      Positioned.fill(
+                        child: ColoredBox(color: Colors.black, child: account.player.view()),
+                      ),
+                  ],
+                ),
               ),
-            ),
+      ),
     );
   }
 }

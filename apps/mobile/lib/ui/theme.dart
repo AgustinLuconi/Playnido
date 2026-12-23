@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Los mismos colores que la web: el turquesa de la martineta y la yema.
@@ -58,6 +59,18 @@ extension PaletteOf on BuildContext {
   Palette get palette => Theme.of(this).extension<Palette>()!;
 }
 
+/// Las barras de Android, transparentes y con íconos que se lean sobre el fondo.
+SystemUiOverlayStyle systemBars(Brightness brightness) {
+  final icons = brightness == Brightness.dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
 ThemeData buildTheme(Brightness brightness) {
   final p = brightness == Brightness.dark ? Palette.dark : Palette.light;
   final base = ThemeData(
@@ -87,6 +100,7 @@ ThemeData buildTheme(Brightness brightness) {
   );
   return base.copyWith(
     textTheme: base.textTheme.apply(bodyColor: p.ink, displayColor: p.ink),
+    appBarTheme: AppBarTheme(systemOverlayStyle: systemBars(brightness), scrolledUnderElevation: 0),
     sliderTheme: SliderThemeData(
       trackHeight: 6,
       activeTrackColor: p.yolk,
