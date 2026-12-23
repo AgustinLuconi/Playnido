@@ -19,6 +19,7 @@ export interface MediaItem {
   status: MediaStatus
   progress: number
   position_seconds: number
+  favorite: boolean
   error: string | null
   cover_url: string | null
 }
@@ -34,6 +35,17 @@ export interface Library {
   items: MediaItem[]
   used_bytes: number
   quota_bytes: number
+}
+
+export interface Playlist {
+  id: string
+  name: string
+  item_ids: string[]
+}
+
+export interface HistoryEntry {
+  item_id: string
+  played_at: string
 }
 
 export class ApiError extends Error {
@@ -64,7 +76,9 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     if (response.status === 422) throw new ApiError(422, 'Revisá los datos: hay algo mal escrito.')
     throw new ApiError(response.status, typeof detail === 'string' ? detail : UNKNOWN)
   }
-  return (response.status === 204 ? undefined : await response.json()) as T
+  return (
+    response.status === 202 || response.status === 204 ? undefined : await response.json()
+  ) as T
 }
 
 export const api = {
@@ -89,8 +103,24 @@ export const api = {
       () => undefined, // Si falla no se avisa: se vuelve a intentar en unos segundos.
     ),
   edit: (id: string, data: { title: string; artist: string; album: string }) =>
-    request<MediaItem>('PATCH', `/media/${id}`, data),
+    request<void>('PATCH', `/media/${id}`, data),
   remove: (id: string) => request<void>('DELETE', `/media/${id}`),
+  setFavorite: (id: string, favorite: boolean) =>
+    request<void>(favorite ? 'PUT' : 'DELETE', `/media/${id}/favorite`),
+  addPlay: (id: string) => request<void>('POST', `/media/${id}/plays`),
+  history: () => request<HistoryEntry[]>('GET', '/history'),
+  clearHistory: () => request<void>('DELETE', '/history'),
+  playlists: () => request<Playlist[]>('GET', '/playlists'),
+  createPlaylist: (name: string) => request<Playlist>('POST', '/playlists', { name }),
+  renamePlaylist: (id: string, name: string) =>
+    request<void>('PATCH', `/playlists/${id}`, { name }),
+  removePlaylist: (id: string) => request<void>('DELETE', `/playlists/${id}`),
+  addToPlaylist: (id: string, item_id: string) =>
+    request<void>('POST', `/playlists/${id}/items`, { item_id }),
+  removeFromPlaylist: (id: string, itemId: string) =>
+    request<void>('DELETE', `/playlists/${id}/items/${itemId}`),
+  reorderPlaylist: (id: string, item_ids: string[]) =>
+    request<void>('PUT', `/playlists/${id}/order`, { item_ids }),
 }
 
 /** Sube directo al almacenamiento con el enlace firmado. Usa XHR porque fetch no da el avance. */

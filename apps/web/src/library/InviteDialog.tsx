@@ -16,7 +16,9 @@ export function InviteDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Invitar a alguien" onClose={onClose}>
-      <p className="mt-3 text-soft">El enlace sirve para crear una sola cuenta y vence en unos días.</p>
+      <p className="mt-3 text-soft">
+        El enlace sirve para crear una sola cuenta y vence en unos días.
+      </p>
       {error && (
         <p role="alert" className="mt-3 text-alert">
           {error.message}
