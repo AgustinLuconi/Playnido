@@ -40,13 +40,17 @@ class Settings(BaseSettings):
 
     upload_url_minutes: int = 60
     play_url_minutes: int = 360
-    max_upload_mb: int = 200
+    max_audio_mb: int = 200
+    max_video_mb: int = 1024
     # Espacio por usuario. 10 GB es lo que R2 da gratis en total.
     user_quota_mb: int = 2048
 
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"
-    convert_timeout_seconds: int = 900
+    audio_timeout_seconds: int = 900
+    video_timeout_seconds: int = 4 * 3600
+    # Sin señales por este tiempo, otro proceso retoma el trabajo.
+    job_stale_minutes: int = 30
     audio_bitrate_kbps: int = 256
     job_max_attempts: int = 3
 

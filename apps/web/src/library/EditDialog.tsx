@@ -17,7 +17,7 @@ export function EditDialog({ item, onClose }: { item: MediaItem; onClose: () => 
       api.edit(item.id, {
         title: String(form.get('title')),
         artist: String(form.get('artist')),
-        album: String(form.get('album')),
+        album: String(form.get('album') ?? ''),
       }),
     ...done,
   })
@@ -51,7 +51,7 @@ export function EditDialog({ item, onClose }: { item: MediaItem; onClose: () => 
   }
 
   return (
-    <Dialog title="Editar tema" onClose={onClose} key="editar">
+    <Dialog title={item.kind === 'video' ? 'Editar video' : 'Editar tema'} onClose={onClose} key="editar">
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -63,13 +63,15 @@ export function EditDialog({ item, onClose }: { item: MediaItem; onClose: () => 
           <input name="title" required maxLength={200} defaultValue={item.title} className="field" />
         </label>
         <label className="mt-3 block font-medium">
-          Artista
+          {item.kind === 'video' ? 'Canal o autor' : 'Artista'}
           <input name="artist" maxLength={200} defaultValue={item.artist ?? ''} className="field" />
         </label>
-        <label className="mt-3 block font-medium">
-          Álbum
-          <input name="album" maxLength={200} defaultValue={item.album ?? ''} className="field" />
-        </label>
+        {item.kind === 'audio' && (
+          <label className="mt-3 block font-medium">
+            Álbum
+            <input name="album" maxLength={200} defaultValue={item.album ?? ''} className="field" />
+          </label>
+        )}
         {error && (
           <p role="alert" className="mt-3 text-alert">
             {error.message}

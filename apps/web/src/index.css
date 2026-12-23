@@ -43,6 +43,22 @@
     outline: 3px solid var(--c-yolk);
     outline-offset: 2px;
   }
+  progress {
+    appearance: none;
+    border: 0;
+    overflow: hidden;
+    border-radius: 3px;
+    background: var(--c-line);
+  }
+  progress::-webkit-progress-bar {
+    background: var(--c-line);
+  }
+  progress::-webkit-progress-value {
+    background: var(--c-yolk);
+  }
+  progress::-moz-progress-bar {
+    background: var(--c-yolk);
+  }
   dialog::backdrop {
     background: rgb(8 20 18 / 55%);
   }
@@ -52,7 +68,7 @@
   .btn,
   .btn-main,
   .btn-quiet {
-    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold transition-colors disabled:opacity-60;
+    @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 font-semibold whitespace-nowrap transition-colors disabled:opacity-60;
   }
   .btn-main {
     @apply bg-teal text-on-teal hover:bg-ink hover:text-shell;

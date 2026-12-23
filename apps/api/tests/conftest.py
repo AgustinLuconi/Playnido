@@ -136,3 +136,20 @@ def make_audio(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., Path]:
         return path
 
     return _make
+
+
+@pytest.fixture(scope="session")
+def make_video(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., Path]:
+    """Genera un video de prueba con FFmpeg."""
+    folder = tmp_path_factory.mktemp("video")
+
+    def _make(name: str, *, size: str = "1280x720", seconds: int = 9, sound: bool = True) -> Path:
+        path = folder / name
+        command = ["ffmpeg", "-v", "error", "-y", "-f", "lavfi"]
+        command += ["-i", f"testsrc2=size={size}:rate=25:duration={seconds}"]
+        if sound:
+            command += ["-f", "lavfi", "-i", f"sine=frequency=330:duration={seconds}"]
+        subprocess.run([*command, str(path)], check=True)
+        return path
+
+    return _make

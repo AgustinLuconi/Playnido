@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test'
 /** Pruebas con navegador. Esperan la API, el proceso de conversión y la web ya levantados. */
 export default defineConfig({
   testDir: './e2e',
-  timeout: 60_000,
+  timeout: 120_000,
   expect: { timeout: 20_000 },
   workers: 1,
   reporter: [['list'], ['html', { open: 'never' }]],

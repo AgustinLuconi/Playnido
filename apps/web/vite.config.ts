@@ -12,6 +12,8 @@ export default defineConfig({
     tailwindcss(),
     { name: 'brand', transformIndexHtml: (html) => html.replaceAll('%BRAND%', BRAND) },
   ],
+  // hls.js pesa eso y se baja solo al abrir el primer video.
+  build: { chunkSizeWarningLimit: 650 },
   server: { proxy },
   preview: { proxy },
   test: {

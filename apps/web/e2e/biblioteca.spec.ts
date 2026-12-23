@@ -36,7 +36,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await guest.getByLabel('Email').fill(`ana-${Date.now()}@test.com`)
   await guest.getByLabel('Contraseña').fill('una-clave-larga')
   await guest.getByRole('button', { name: 'Crear cuenta' }).click()
-  await expect(guest.getByText('Todavía no hay nada en tu biblioteca.')).toBeVisible()
+  await expect(guest.getByText('Todavía no subiste música.')).toBeVisible()
   if (shots) await guest.screenshot({ path: `${shots}/2-vacia.png` })
 
   await guest
@@ -49,20 +49,20 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await expect(guest.getByText('0:20')).toHaveCount(3)
 
   await guest.getByRole('button', { name: 'Reproducir Cueca larga' }).click()
-  const audio = guest.locator('audio')
-  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(1)
+  const audio = guest.locator('video')
+  await expect.poll(() => audio.evaluate((a: HTMLVideoElement) => a.currentTime)).toBeGreaterThan(1)
   const player = guest.getByRole('region', { name: 'Reproductor' })
   await expect(player.getByText('Cueca larga')).toBeVisible()
   if (shots) await guest.screenshot({ path: `${shots}/3-sonando.png` })
 
   // Adelantar pide solo una parte del archivo y sigue sonando desde ahí.
   await player.getByLabel('Posición').fill('15')
-  await expect.poll(() => audio.evaluate((a: HTMLAudioElement) => a.currentTime)).toBeGreaterThan(15.5)
+  await expect.poll(() => audio.evaluate((a: HTMLVideoElement) => a.currentTime)).toBeGreaterThan(15.5)
 
   // Al terminar pasa solo al siguiente (la lista va de lo más nuevo a lo más viejo).
   await expect(player.getByText('Zamba del nido')).toBeVisible()
   await player.getByRole('button', { name: 'Pausar' }).click()
-  expect(await audio.evaluate((a: HTMLAudioElement) => a.paused)).toBe(true)
+  expect(await audio.evaluate((a: HTMLVideoElement) => a.paused)).toBe(true)
 
   await guest.getByRole('button', { name: 'Editar Zamba del nido' }).click()
   await guest.getByLabel('Título').fill('Zamba nueva')
@@ -78,7 +78,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
 
   // Lo de Ana no aparece en la otra cuenta.
   await page.reload()
-  await expect(page.getByRole('heading', { name: 'Tu música' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Música' })).toBeVisible()
   await expect(page.getByText('Cueca larga')).toHaveCount(0)
 
   await guest.getByRole('button', { name: 'Cerrar sesión' }).click()

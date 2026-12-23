@@ -3,9 +3,17 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { api, type MediaItem } from '../lib/api.ts'
 import { PlayerBar } from './PlayerBar.tsx'
 import { PlayerProvider, usePlayer } from './PlayerContext.tsx'
+import { startPosition } from './resume.ts'
 
-const item = (id: string, status: MediaItem['status'] = 'ready'): MediaItem => ({
+const item = (
+  id: string,
+  status: MediaItem['status'] = 'ready',
+  kind: MediaItem['kind'] = 'audio',
+): MediaItem => ({
   id,
+  kind,
+  progress: 100,
+  position_seconds: kind === 'video' ? 30 : 0,
   title: `Tema ${id}`,
   artist: null,
   album: null,
@@ -15,7 +23,13 @@ const item = (id: string, status: MediaItem['status'] = 'ready'): MediaItem => (
   cover_url: null,
 })
 
-const items = [item('a'), item('b', 'processing'), item('c')]
+const items = [
+  item('a'),
+  item('v', 'ready', 'video'),
+  item('b', 'processing'),
+  item('c'),
+  item('w', 'ready', 'video'),
+]
 const playUrl = vi.spyOn(api, 'play')
 
 function Buttons() {
@@ -34,11 +48,18 @@ const view = (list: MediaItem[]) => (
   </PlayerProvider>
 )
 
-const audio = () => document.querySelector('audio')!
+const audio = () => document.querySelector('video')!
+
+const save = vi.spyOn(api, 'savePosition').mockResolvedValue(undefined)
 
 beforeEach(() => {
+  save.mockClear()
   localStorage.clear()
-  playUrl.mockReset().mockImplementation(async (id) => ({ url: `/archivo/${id}` }))
+  playUrl.mockReset().mockImplementation(async (id) => ({
+    type: 'file',
+    url: `/archivo/${id}`,
+    audio_url: 'vw'.includes(id) ? `/audio/${id}` : null,
+  }))
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined)
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(async function (
     this: HTMLMediaElement,
@@ -61,7 +82,7 @@ it('al terminar pasa al siguiente que esté listo', async () => {
 it('si se elige otro tema enseguida, gana el último', async () => {
   let release = () => {}
   playUrl.mockImplementationOnce(
-    () => new Promise((resolve) => (release = () => resolve({ url: '/archivo/lento' }))),
+    () => new Promise((resolve) => (release = () => resolve({ type: 'file', url: '/archivo/lento', audio_url: null }))),
   )
   render(view(items))
   await click('a')
@@ -86,4 +107,48 @@ it('si borran el tema que suena, el reproductor se va', async () => {
   rerender(view([item('c')]))
   expect(screen.queryByRole('region', { name: 'Reproductor' })).toBeNull()
   expect(audio().getAttribute('src')).toBeNull()
+})
+
+it('después de un video viene otro video, no un tema', async () => {
+  render(view(items))
+  await click('v')
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toContain('/archivo/w')
+})
+
+it('el video sigue donde había quedado y pasa a solo audio en el mismo punto', async () => {
+  render(view(items))
+  await click('v')
+  expect(audio().currentTime).toBe(30)
+  expect(screen.getByRole('region', { name: 'Video' })).toBeVisible()
+
+  audio().currentTime = 42
+  await click('Solo audio')
+  expect(audio().src).toContain('/audio/v')
+  expect(audio().currentTime).toBe(42)
+  expect(screen.queryByRole('region', { name: 'Video' })).toBeNull()
+
+  await act(async () => fireEvent.click(screen.getAllByRole('button', { name: 'Ver video' })[0]!))
+  expect(audio().src).toContain('/archivo/v')
+  expect(audio().currentTime).toBe(42)
+})
+
+it('al pausar un video guarda la posición; en un tema corto, no', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
+  render(view(items))
+  await click('v')
+  audio().currentTime = 50
+  await act(async () => fireEvent.pause(audio()))
+  expect(save).toHaveBeenLastCalledWith('v', 50)
+  save.mockClear()
+  await click('a')
+  audio().currentTime = 20
+  await act(async () => fireEvent.pause(audio()))
+  expect(save).not.toHaveBeenCalled()
+})
+
+it('un video casi terminado arranca de nuevo', () => {
+  const long = { ...item('v', 'ready', 'video'), duration_seconds: 600 }
+  expect([2, 100, 584, 590].map((s) => startPosition(long, s))).toEqual([0, 100, 584, 0])
+  expect(startPosition(item('a'), 40)).toBe(0)
 })

@@ -7,15 +7,27 @@ export interface User {
 
 export type MediaStatus = 'uploading' | 'processing' | 'ready' | 'failed' | 'removed'
 
+export type MediaKind = 'audio' | 'video'
+
 export interface MediaItem {
   id: string
+  kind: MediaKind
   title: string
   artist: string | null
   album: string | null
   duration_seconds: number | null
   status: MediaStatus
+  progress: number
+  position_seconds: number
   error: string | null
   cover_url: string | null
+}
+
+/** Qué cargar para reproducir. En un video, `audio_url` es la versión de solo audio. */
+export interface PlaySource {
+  type: 'file' | 'hls'
+  url: string
+  audio_url: string | null
 }
 
 export interface Library {
@@ -64,7 +76,18 @@ export const api = {
   logout: () => request<void>('POST', '/auth/logout'),
   invite: () => request<{ url: string; expires_at: string }>('POST', '/invites'),
   library: () => request<Library>('GET', '/media'),
-  play: (id: string) => request<{ url: string }>('GET', `/media/${id}/play`),
+  play: (id: string) => request<PlaySource>('GET', `/media/${id}/play`),
+  /** `keepalive` deja que el pedido termine aunque se esté cerrando la página. */
+  savePosition: (id: string, seconds: number) =>
+    fetch(`/api/media/${id}/position`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seconds }),
+      keepalive: true,
+    }).then(
+      () => undefined,
+      () => undefined, // Si falla no se avisa: se vuelve a intentar en unos segundos.
+    ),
   edit: (id: string, data: { title: string; artist: string; album: string }) =>
     request<MediaItem>('PATCH', `/media/${id}`, data),
   remove: (id: string) => request<void>('DELETE', `/media/${id}`),

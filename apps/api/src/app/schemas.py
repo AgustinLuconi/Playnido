@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
-from app.models import MediaStatus, Role, Visibility
+from app.models import MediaKind, MediaStatus, Role, Visibility
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -52,11 +52,14 @@ class UploadOut(BaseModel):
 
 class MediaOut(BaseModel):
     id: uuid.UUID
+    kind: MediaKind
     title: str
     artist: str | None
     album: str | None
     duration_seconds: float | None
     status: MediaStatus
+    progress: int
+    position_seconds: float
     visibility: Visibility
     error: str | None
     cover_url: str | None
@@ -75,6 +78,13 @@ class MediaPatch(BaseModel):
     album: Text | None = None
 
 
+class PositionIn(BaseModel):
+    seconds: float = Field(ge=0, le=1_000_000, allow_inf_nan=False)
+
+
 class PlayOut(BaseModel):
+    # "file" es un archivo común; "hls" es una lista de partes (.m3u8).
+    type: Literal["file", "hls"]
     url: str
-    content_type: str
+    # Para pasar un video a solo audio. None si el video no tiene sonido.
+    audio_url: str | None = None
