@@ -17,17 +17,21 @@ atender() {
   case "$1" in
     foto*) adb exec-out screencap -p > "$FOTOS/$(echo "${1#foto }" | tr ' ' '-').png" ;;
     apagar) adb shell input keyevent KEYCODE_SLEEP; sleep 2; revisar_sesion ;;
-    prender) adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard ;;
+    prender) adb shell input keyevent KEYCODE_WAKEUP; sleep 3 ;;
+    desbloquear) adb shell wm dismiss-keyguard ;;
     pausa) adb shell cmd media_session dispatch pause ;;
     sigue) adb shell cmd media_session dispatch play ;;
     inicio) adb shell input keyevent KEYCODE_HOME ;;
-    volver) adb shell am start -n "$APP/.MainActivity" ;;
+    volver) adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 ;; # Como tocar el ícono.
     "cortar internet") adb shell cmd connectivity airplane-mode enable ;;
     "volver internet") adb shell cmd connectivity airplane-mode disable ;;
   esac
 }
 
-adb shell settings put global window_animation_scale 0
+# El emulador de GitHub es lento: menos puntos para dibujar y sin carteles de otras apps.
+adb shell wm size 720x1600
+adb shell wm density 280
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c
 adb logcat -v raw -s flutter:I | while read -r linea; do
   case "$linea" in

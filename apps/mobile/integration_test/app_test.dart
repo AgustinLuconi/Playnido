@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:playnido/account.dart';
 import 'package:playnido/main.dart' as app;
 import 'package:playnido/ui/home_page.dart';
+import 'package:playnido/ui/player_bar.dart';
 
 const _server = String.fromEnvironment('E2E_SERVER');
 const _email = String.fromEnvironment('E2E_EMAIL');
@@ -93,8 +94,9 @@ void main() {
     await until('pausa desde afuera', () => !player.playing);
     await ask('sigue');
     await untilPlaying('sigue desde afuera');
-    await ask('foto bloqueada');
     await ask('prender');
+    await ask('foto bloqueada');
+    await ask('desbloquear');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
 
     // Descarga un tema y un video.
@@ -119,10 +121,15 @@ void main() {
     await until('baja a 480', () => player.videoSize.height == 480);
     await untilPlaying('sigue en 480');
     await ask('foto video');
+    final floating = tester
+        .widget<FloatingScope>(find.byType(FloatingScope, skipOffstage: false))
+        .floating;
     await ask('inicio');
+    await until('queda flotando', () => floating.active.value);
     await untilPlaying('sigue en la ventana flotante');
     await ask('foto flotante');
     await ask('volver');
+    await until('deja de flotar', () => !floating.active.value);
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
 
     // Solo audio.
