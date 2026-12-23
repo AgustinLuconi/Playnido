@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import Literal
+
+from pydantic import SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_SECRET = "solo-para-desarrollo-cambiar-en-produccion"  # noqa: S105
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_prefix="APP_", extra="ignore")
+
+    environment: Literal["development", "test", "production"] = "development"
+    database_url: str = "postgresql+psycopg://media:media@localhost:5432/media"
+
+    # Firma los enlaces temporales del almacenamiento local.
+    secret_key: SecretStr = SecretStr(DEV_SECRET)
+
+    # Dirección de la web: arma los enlaces de invitación y se acepta como origen.
+    web_url: str = "http://localhost:5173"
+    # Otros orígenes que pueden mandar cambios con la cookie de sesión.
+    allowed_origins: list[str] = []
+
+    session_days: int = 30
+    invite_days: int = 7
+    login_window_minutes: int = 15
+    login_max_failures: int = 5
+    login_max_failures_per_ip: int = 30
+
+    # Almacenamiento: "local" (carpeta en disco) o "s3" (Cloudflare R2, MinIO, etc.).
+    storage: Literal["local", "s3"] = "local"
+    storage_dir: str = "storage"
+    s3_endpoint_url: str | None = None
+    s3_region: str = "auto"
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: SecretStr = SecretStr("")
+
+    upload_url_minutes: int = 60
+    play_url_minutes: int = 360
+    max_upload_mb: int = 200
+    # Espacio por usuario. 10 GB es lo que R2 da gratis en total.
+    user_quota_mb: int = 2048
+
+    ffmpeg_path: str = "ffmpeg"
+    ffprobe_path: str = "ffprobe"
+    convert_timeout_seconds: int = 900
+    audio_bitrate_kbps: int = 256
+    job_max_attempts: int = 3
+
+    @property
+    def secure_cookies(self) -> bool:
+        return self.environment == "production"
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        """Neon y Render dan la dirección como postgresql://; SQLAlchemy necesita el driver."""
+        for prefix in ("postgresql://", "postgres://"):
+            if self.database_url.startswith(prefix):
+                return "postgresql+psycopg://" + self.database_url.removeprefix(prefix)
+        return self.database_url
+
+    @model_validator(mode="after")
+    def _check(self) -> Settings:
+        secret = self.secret_key.get_secret_value()
+        if self.environment == "production" and (secret == DEV_SECRET or len(secret) < 32):
+            raise ValueError("En producción APP_SECRET_KEY tiene que tener al menos 32 caracteres")
+        if self.storage == "s3" and not (
+            self.s3_bucket and self.s3_access_key_id and self.s3_secret_access_key
+        ):
+            raise ValueError("Con APP_STORAGE=s3 hacen falta el bucket y las dos claves")
+        return self
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

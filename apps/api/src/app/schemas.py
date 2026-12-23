@@ -1,0 +1,80 @@
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+from app.models import MediaStatus, Role, Visibility
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str = Field(max_length=200)
+
+
+class RegisterIn(BaseModel):
+    invite: str = Field(max_length=200)
+    name: Name
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=200)
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    name: str
+    role: Role
+
+
+class InviteOut(BaseModel):
+    url: str
+    expires_at: datetime
+
+
+class UploadIn(BaseModel):
+    filename: str = Field(min_length=1, max_length=500)
+    size: int = Field(gt=0)
+
+
+class UploadOut(BaseModel):
+    id: uuid.UUID
+    url: str
+    headers: dict[str, str]
+
+
+class MediaOut(BaseModel):
+    id: uuid.UUID
+    title: str
+    artist: str | None
+    album: str | None
+    duration_seconds: float | None
+    status: MediaStatus
+    visibility: Visibility
+    error: str | None
+    cover_url: str | None
+    created_at: datetime
+
+
+class LibraryOut(BaseModel):
+    items: list[MediaOut]
+    used_bytes: int
+    quota_bytes: int
+
+
+class MediaPatch(BaseModel):
+    title: Title | None = None
+    artist: Text | None = None
+    album: Text | None = None
+
+
+class PlayOut(BaseModel):
+    url: str
+    content_type: str

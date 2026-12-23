@@ -1,0 +1,107 @@
+import { LoaderCircle, Pause, Play, SkipBack, SkipForward, Volume2 } from 'lucide-react'
+import type { CSSProperties } from 'react'
+import { Cover } from '../library/Cover.tsx'
+import { formatTime } from '../lib/format.ts'
+import { usePlayer } from './PlayerContext.tsx'
+
+const fill = (value: number, max: number) =>
+  ({ '--fill': `${max ? Math.min(100, (value / max) * 100) : 0}%` }) as CSSProperties
+
+export function PlayerBar() {
+  const player = usePlayer()
+  const { current, duration, time } = player
+  if (!current) return null
+  const position = Math.min(time, duration)
+
+  return (
+    <section
+      aria-label="Reproductor"
+      className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-lift pb-[env(safe-area-inset-bottom)]"
+    >
+      <div className="mx-auto grid max-w-5xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 pt-3 pb-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 items-center gap-3">
+          <Cover item={current} className="size-12 shrink-0" />
+          <div className="min-w-0">
+            <p className="truncate leading-tight font-semibold">{current.title}</p>
+            {player.error ? (
+              <p role="alert" className="text-sm leading-tight text-alert">
+                {player.error}
+              </p>
+            ) : (
+              current.artist && (
+                <p className="truncate text-sm leading-tight text-soft">{current.artist}</p>
+              )
+            )}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-center md:gap-2">
+          <button
+            type="button"
+            className="btn-icon"
+            onClick={player.previous}
+            disabled={!player.hasPrevious}
+            aria-label="Anterior"
+          >
+            <SkipBack className="size-5 fill-current" />
+          </button>
+          <button
+            type="button"
+            className="inline-flex size-12 items-center justify-center rounded-full bg-teal text-on-teal transition-colors hover:bg-ink hover:text-shell"
+            onClick={player.toggle}
+            aria-label={player.playing ? 'Pausar' : 'Reproducir'}
+          >
+            {player.loading ? (
+              <LoaderCircle className="size-6 animate-spin" />
+            ) : player.playing ? (
+              <Pause className="size-6 fill-current" />
+            ) : (
+              <Play className="size-6 translate-x-px fill-current" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="btn-icon"
+            onClick={player.next}
+            disabled={!player.hasNext}
+            aria-label="Siguiente"
+          >
+            <SkipForward className="size-5 fill-current" />
+          </button>
+        </div>
+
+        <label className="hidden items-center justify-end gap-2 text-soft md:flex">
+          <Volume2 className="size-5" aria-hidden="true" />
+          <span className="sr-only">Volumen</span>
+          <input
+            type="range"
+            className="range max-w-28"
+            min={0}
+            max={1}
+            step={0.01}
+            value={player.volume}
+            style={fill(player.volume, 1)}
+            onChange={(event) => player.setVolume(Number(event.target.value))}
+          />
+        </label>
+
+        <div className="col-span-full flex items-center gap-3 text-sm text-soft tabular-nums">
+          <span>{formatTime(position)}</span>
+          <input
+            type="range"
+            aria-label="Posición"
+            aria-valuetext={`${formatTime(position)} de ${formatTime(duration)}`}
+            className="range"
+            min={0}
+            max={duration || 1}
+            step={0.1}
+            value={position}
+            style={fill(position, duration)}
+            onChange={(event) => player.seek(Number(event.target.value))}
+          />
+          <span>{formatTime(duration)}</span>
+        </div>
+      </div>
+    </section>
+  )
+}
