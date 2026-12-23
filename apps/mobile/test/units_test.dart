@@ -1,0 +1,109 @@
+import 'dart:math';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:playnido/api.dart';
+import 'package:playnido/hls.dart';
+import 'package:playnido/library.dart';
+import 'package:playnido/models.dart';
+import 'package:playnido/player/queue.dart';
+import 'package:playnido/player/resume.dart';
+
+import 'fakes.dart';
+
+void main() {
+  group('dirección del servidor', () {
+    test('completa lo que falta', () {
+      expect(parseServer('192.168.0.10:8080').toString(), 'http://192.168.0.10:8080');
+      expect(parseServer(' playnido.com/algo ').toString(), 'https://playnido.com');
+      expect(parseServer('http://10.0.2.2:8080/').toString(), 'http://10.0.2.2:8080');
+    });
+
+    test('por internet exige https', () {
+      for (final bad in [
+        'http://playnido.com',
+        'http://172.32.0.1',
+        'http://192.168.0.1.malo.com',
+        'http://yo:clave@192.168.0.1',
+        'ftp://192.168.0.1',
+        '',
+        'no es una dirección',
+      ]) {
+        expect(parseServer(bad), isNull, reason: bad);
+      }
+    });
+  });
+
+  group('listas HLS', () {
+    test('encuentra las listas y no acepta otras carpetas', () {
+      expect(playlistNames(master), ['audio.m3u8', '480p.m3u8', '720p.m3u8']);
+      expect(() => playlistNames('#EXTM3U\n../../sesion.m3u8'), throwsFormatException);
+      expect(() => playlistNames('#EXTM3U\nhttps://malo.test/x.m3u8'), throwsFormatException);
+    });
+
+    test('para descargar deja la mejor calidad con su sonido', () {
+      final best = onlyBest(master);
+      expect(playlistNames(best), ['audio.m3u8', '720p.m3u8']);
+      expect(best, isNot(contains('854x480')));
+    });
+
+    test('cambia el archivo por la copia', () {
+      final remote = mediaPlaylist('https://archivos.test/720p.mp4?firma=1');
+      expect(fileUrl(remote), 'https://archivos.test/720p.mp4?firma=1');
+      final local = withFile(remote, '720p.mp4');
+      expect(fileUrl(local), '720p.mp4');
+      expect(local, contains('BYTERANGE="800@0"'));
+    });
+  });
+
+  group('cola', () {
+    List<String> ids(PlayQueue queue) => [for (final entry in queue.entries) entry.id];
+
+    test('mezcla sin cortar lo que suena y vuelve al orden', () {
+      final queue = PlayQueue.of(['a', 'b', 'c', 'd', 'e'], startId: 'c');
+      final shuffled = queue.withShuffle(true, Random(4));
+      expect(shuffled.current!.id, 'c');
+      expect(shuffled.index, 0);
+      expect(ids(shuffled).toSet(), {'a', 'b', 'c', 'd', 'e'});
+      final back = shuffled.withShuffle(false);
+      expect(ids(back), ['a', 'b', 'c', 'd', 'e']);
+      expect(back.current!.id, 'c');
+    });
+
+    test('suma, mueve y saca', () {
+      var queue = PlayQueue.of(['a', 'b', 'c']);
+      queue = queue.insert(['x'], next: true).insert(['y'], next: false);
+      expect(ids(queue), ['a', 'x', 'b', 'c', 'y']);
+      queue = queue.move(3, 0);
+      expect(ids(queue), ['a', 'y', 'x', 'b', 'c']);
+      queue = queue.remove(queue.entries[2].key);
+      expect(ids(queue), ['a', 'y', 'b', 'c']);
+      expect(queue.remove(queue.current!.key), same(queue));
+    });
+
+    test('da la vuelta solo si se repite todo', () {
+      final last = PlayQueue.of(['a', 'b'], startId: 'b');
+      expect(last.neighbor(1, Repeat.off), isNull);
+      expect(last.neighbor(1, Repeat.all), 0);
+      expect(PlayQueue.empty.neighbor(1, Repeat.all), isNull);
+    });
+  });
+
+  test('sigue donde quedó solo en videos y audios largos', () {
+    Media item({double seconds = 180, double position = 60, MediaKind kind = MediaKind.audio}) =>
+        Media(id: 'a', kind: kind, title: 'A', seconds: seconds, position: position);
+    expect(startPosition(item()), 0);
+    expect(startPosition(item(seconds: 3600)), 60);
+    expect(startPosition(item(kind: MediaKind.video)), 60);
+    expect(startPosition(item(kind: MediaKind.video, position: 178)), 0);
+  });
+
+  test('busca sin tildes y en cualquier orden', () {
+    const items = [
+      Media(id: '1', kind: MediaKind.audio, title: 'Canción del Ñandú', artist: 'Ana Pérez'),
+      Media(id: '2', kind: MediaKind.audio, title: 'Otra'),
+    ];
+    expect(search(items, 'perez cancion').single.id, '1');
+    expect(search(items, 'nandu').single.id, '1');
+    expect(search(items, '  '), isEmpty);
+  });
+}

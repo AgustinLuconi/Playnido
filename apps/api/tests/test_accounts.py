@@ -101,3 +101,24 @@ def test_other_sites_cannot_use_the_cookie(admin: TestClient) -> None:
     assert evil.status_code == 403
     own = admin.post("/api/invites", headers={"origin": "http://localhost:5173"})
     assert own.status_code == 201
+
+
+def test_the_app_uses_a_token_instead_of_the_cookie(
+    admin: TestClient, new_client: Callable[[], TestClient]
+) -> None:
+    phone = new_client()
+    wrong = phone.post(
+        "/api/auth/token", json={"email": "admin@test.com", "password": "otra-clave-larga"}
+    )
+    assert wrong.status_code == 401
+
+    response = phone.post("/api/auth/token", json={"email": "admin@test.com", "password": PASSWORD})
+    assert response.status_code == 200
+    assert "set-cookie" not in response.headers
+    phone.headers["Authorization"] = f"Bearer {response.json()['token']}"
+    assert phone.get("/api/auth/me").json()["email"] == "admin@test.com"
+
+    assert phone.post("/api/auth/logout").status_code == 204
+    assert phone.get("/api/auth/me").status_code == 401
+    # Salir en el teléfono no cierra la sesión del navegador.
+    assert admin.get("/api/auth/me").status_code == 200

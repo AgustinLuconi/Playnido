@@ -1,0 +1,296 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import 'api.dart';
+import 'files.dart';
+import 'models.dart';
+
+/// La biblioteca de la cuenta. Guarda una copia en el teléfono para abrir sin internet y anota
+/// lo que se escuchó sin conexión para mandarlo después.
+class Library extends ChangeNotifier {
+  Library(this._api, Directory folder)
+    : _cache = File('${folder.path}/biblioteca.json'),
+      _pendingFile = File('${folder.path}/pendientes.json');
+
+  final Api _api;
+  final File _cache;
+  final File _pendingFile;
+
+  var _items = <String, Media>{};
+  List<Playlist> playlists = [];
+  List<String> _history = [];
+  bool offline = false;
+  bool loaded = false;
+  String? error;
+
+  // Lo que falta contarle al servidor: la última posición de cada uno y cuántas veces sonó.
+  final _positions = <String, double>{};
+  final _plays = <String, int>{};
+  Future<void>? _sending;
+  Future<void> _writing = Future.value();
+  Timer? _polling;
+  bool _disposed = false;
+
+  Iterable<Media> get items => _items.values;
+  List<Media> get music => items.where((item) => !item.isVideo).toList();
+  List<Media> get videos => items.where((item) => item.isVideo).toList();
+  List<Media> get favorites => items.where((item) => item.favorite).toList();
+  List<Media> get history => pick(_history.toSet());
+
+  Media? operator [](String id) => _items[id];
+  List<Media> pick(Iterable<String> ids) => ids.map((id) => _items[id]).nonNulls.toList();
+
+  Future<void> open() async {
+    if (await readJson(_pendingFile) case {'posiciones': final Map p, 'escuchas': final Map e}) {
+      _positions.addAll(p.map((id, value) => MapEntry(id as String, (value as num).toDouble())));
+      _plays.addAll(e.cast<String, int>());
+    }
+    final saved = await readJson(_cache);
+    if (saved case {
+      'temas': final List items,
+      'listas': final List playlists,
+      'historial': final List history,
+    }) {
+      _items = _byId(items.map((json) => Media.fromJson(json as Map<String, dynamic>)));
+      this.playlists = [
+        for (final json in playlists) Playlist.fromJson(json as Map<String, dynamic>),
+      ];
+      _history = history.cast<String>();
+      loaded = true;
+    }
+    _changed();
+    await refresh();
+  }
+
+  Future<void> refresh() async {
+    try {
+      await _send();
+      final (items, playlists, history) = await (
+        _api.library(),
+        _api.playlists(),
+        _api.history(),
+      ).wait;
+      _items = _byId(items);
+      this.playlists = playlists;
+      _history = history;
+      offline = false;
+      loaded = true;
+      error = null;
+      _save();
+    } on ParallelWaitError catch (failure) {
+      final (a, b, c) = failure.errors as (AsyncError?, AsyncError?, AsyncError?);
+      _failed((a ?? b ?? c)!.error);
+    } on ApiException catch (failure) {
+      _failed(failure);
+    }
+    _changed();
+    _polling?.cancel();
+    // Mientras el servidor convierte algo, se mira cada tanto cómo va.
+    if (!_disposed && !offline && items.any((item) => item.status == 'processing')) {
+      _polling = Timer(const Duration(seconds: 5), refresh);
+    }
+  }
+
+  void _failed(Object failure) {
+    offline = failure is ApiException && failure.isOffline;
+    error = failure is ApiException ? failure.message : 'No pudimos actualizar tu biblioteca.';
+  }
+
+  Map<String, Media> _byId(Iterable<Media> items) => {
+    for (final item in items) item.id: item.copyWith(position: _positions[item.id]),
+  };
+
+  // --- Favoritos y listas: se cambia primero en pantalla y se deshace si el servidor no puede ---
+
+  Future<void> setFavorite(Media item, bool favorite) async {
+    void put(bool value) {
+      final current = _items[item.id];
+      if (current != null) _items[item.id] = current.copyWith(favorite: value);
+      _changed();
+    }
+
+    put(favorite);
+    try {
+      await _api.setFavorite(item.id, favorite);
+      _save();
+    } on ApiException {
+      put(!favorite);
+      rethrow;
+    }
+  }
+
+  Future<Playlist> createPlaylist(String name) async {
+    final playlist = await _api.createPlaylist(name);
+    playlists = [...playlists, playlist];
+    _save();
+    _changed();
+    return playlist;
+  }
+
+  Future<void> renamePlaylist(Playlist playlist, String name) => _changeList(
+    Playlist(id: playlist.id, name: name, itemIds: playlist.itemIds),
+    () => _api.renamePlaylist(playlist.id, name),
+  );
+
+  Future<void> addToPlaylist(Playlist playlist, Media item) => _changeList(
+    Playlist(
+      id: playlist.id,
+      name: playlist.name,
+      itemIds: [...playlist.itemIds.where((id) => id != item.id), item.id],
+    ),
+    () => _api.addToPlaylist(playlist.id, item.id),
+  );
+
+  Future<void> removeFromPlaylist(Playlist playlist, Media item) => _changeList(
+    Playlist(
+      id: playlist.id,
+      name: playlist.name,
+      itemIds: [...playlist.itemIds.where((id) => id != item.id)],
+    ),
+    () => _api.removeFromPlaylist(playlist.id, item.id),
+  );
+
+  Future<void> reorderPlaylist(Playlist playlist, List<String> itemIds) => _changeList(
+    Playlist(id: playlist.id, name: playlist.name, itemIds: itemIds),
+    () => _api.reorderPlaylist(playlist.id, itemIds),
+  );
+
+  Future<void> removePlaylist(Playlist playlist) async {
+    await _api.removePlaylist(playlist.id);
+    playlists = playlists.where((other) => other.id != playlist.id).toList();
+    _save();
+    _changed();
+  }
+
+  Future<void> _changeList(Playlist changed, Future<void> Function() send) async {
+    final before = playlists;
+    playlists = [for (final list in playlists) list.id == changed.id ? changed : list];
+    _changed();
+    try {
+      await send();
+      _save();
+    } on ApiException {
+      playlists = before;
+      _changed();
+      rethrow;
+    }
+  }
+
+  // --- Lo que se escucha ---
+
+  void savePosition(String id, double seconds) {
+    final item = _items[id];
+    if (item == null) return;
+    _items[id] = item.copyWith(position: seconds);
+    _positions[id] = seconds;
+    unawaited(_sendLater());
+  }
+
+  void addPlay(String id) {
+    _plays.update(id, (count) => count + 1, ifAbsent: () => 1);
+    _history = [id, ..._history.where((other) => other != id)];
+    _changed();
+    unawaited(_sendLater());
+  }
+
+  Future<void> _sendLater() async {
+    _savePending();
+    try {
+      await _send();
+    } on ApiException {
+      // Queda anotado y sale con la próxima actualización.
+    }
+  }
+
+  Future<void> _send() => _sending ??= _sendPending().whenComplete(() => _sending = null);
+
+  Future<void> _sendPending() async {
+    if (_positions.isEmpty && _plays.isEmpty) return;
+    try {
+      for (final id in _plays.keys.toList()) {
+        while ((_plays[id] ?? 0) > 0) {
+          await _ignoringMissing(() => _api.addPlay(id));
+          _plays[id] = _plays[id]! - 1;
+        }
+        _plays.remove(id);
+      }
+      while (_positions.isNotEmpty) {
+        final MapEntry(key: id, value: seconds) = _positions.entries.first;
+        await _ignoringMissing(() => _api.savePosition(id, seconds));
+        // Si mientras tanto avanzó, queda anotada la nueva.
+        if (_positions[id] == seconds) _positions.remove(id);
+      }
+    } finally {
+      _savePending();
+    }
+  }
+
+  /// Lo que se borró desde la web ya no tiene dónde anotarse.
+  static Future<void> _ignoringMissing(Future<void> Function() send) async {
+    try {
+      await send();
+    } on ApiException catch (error) {
+      if (error.status != 404) rethrow;
+    }
+  }
+
+  void _save() => _write(_cache, {
+    'temas': [for (final item in items) item.toJson()],
+    'listas': [for (final list in playlists) list.toJson()],
+    'historial': _history,
+  });
+
+  void _savePending() => _write(_pendingFile, {
+    'posiciones': {..._positions},
+    'escuchas': {..._plays},
+  });
+
+  void _write(File file, Object value) {
+    if (_disposed) return;
+    _writing = _writing.then((_) => writeJson(file, value)).catchError((Object error) {
+      debugPrint('No se pudo guardar en el teléfono: $error');
+    });
+  }
+
+  void _changed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Espera a que termine lo que se está guardando, para poder borrar la carpeta.
+  Future<void> close() async {
+    _disposed = true;
+    _polling?.cancel();
+    await _writing;
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _polling?.cancel();
+    super.dispose();
+  }
+}
+
+/// Sin mayúsculas ni tildes: "cancion" encuentra "Canción".
+String normalize(String text) {
+  const from = 'áàâãäåéèêëíìîïóòôõöúùûüñç';
+  const to = 'aaaaaaeeeeiiiiooooouuuunc';
+  final result = StringBuffer();
+  for (final char in text.toLowerCase().split('')) {
+    final at = from.indexOf(char);
+    result.write(at < 0 ? char : to[at]);
+  }
+  return result.toString().replaceAll(RegExp('[\u0300-\u036f]'), '');
+}
+
+/// Cada palabra tiene que aparecer en el título, el artista o el álbum, en cualquier orden.
+List<Media> search(Iterable<Media> items, String query) {
+  final words = normalize(query).split(RegExp(r'\s+')).where((word) => word.isNotEmpty).toList();
+  if (words.isEmpty) return [];
+  return items.where((item) {
+    final text = normalize([item.title, item.artist, item.album].nonNulls.join(' '));
+    return words.every(text.contains);
+  }).toList();
+}

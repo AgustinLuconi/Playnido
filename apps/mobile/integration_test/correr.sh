@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Corre la prueba en el emulador que ya está prendido y hace lo que ella pide desde afuera.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+APP=io.github.agustinluconi.playnido
+FOTOS=build/fotos
+mkdir -p "$FOTOS"
+
+revisar_sesion() {
+  # Lo que Android sabe de la reproducción es lo que muestra en la pantalla bloqueada.
+  adb shell dumpsys media_session > "$FOTOS/sesion.txt"
+  adb shell dumpsys power | grep -m1 mWakefulness= > "$FOTOS/pantalla.txt" || true
+}
+
+atender() {
+  case "$1" in
+    foto*) adb exec-out screencap -p > "$FOTOS/$(echo "${1#foto }" | tr ' ' '-').png" ;;
+    apagar) adb shell input keyevent KEYCODE_SLEEP; sleep 2; revisar_sesion ;;
+    prender) adb shell input keyevent KEYCODE_WAKEUP; adb shell wm dismiss-keyguard ;;
+    pausa) adb shell cmd media_session dispatch pause ;;
+    sigue) adb shell cmd media_session dispatch play ;;
+    inicio) adb shell input keyevent KEYCODE_HOME ;;
+    volver) adb shell am start -n "$APP/.MainActivity" ;;
+    "cortar internet") adb shell cmd connectivity airplane-mode enable ;;
+    "volver internet") adb shell cmd connectivity airplane-mode disable ;;
+  esac
+}
+
+adb shell settings put global window_animation_scale 0
+adb logcat -c
+adb logcat -v raw -s flutter:I | while read -r linea; do
+  case "$linea" in
+    "PEDIDO "*) echo "→ ${linea#PEDIDO }"; atender "${linea#PEDIDO }" < /dev/null || true ;;
+  esac
+done &
+trap 'kill $! 2>/dev/null || true; adb logcat -d > "$FOTOS/registro.txt" || true' EXIT
+
+flutter test integration_test/app_test.dart -d emulator-5554 \
+  --dart-define=E2E_SERVER=http://10.0.2.2:8080 \
+  --dart-define=E2E_EMAIL="$E2E_EMAIL" \
+  --dart-define=E2E_PASSWORD="$E2E_PASSWORD"
+
+grep -q "Asleep\|Dozing" "$FOTOS/pantalla.txt"
+grep -A12 "$APP" "$FOTOS/sesion.txt" | grep -q "state=PLAYING\|state=3"
+grep -q "Primer tema" "$FOTOS/sesion.txt"
+echo "Con la pantalla apagada, Android mostraba el tema sonando."
