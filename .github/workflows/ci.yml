@@ -200,5 +200,13 @@ jobs:
           name: fotos-del-emulador
           path: apps/mobile/build/fotos
           retention-days: 7
+      - name: Dejar las fotos chicas en el registro
+        if: always()
+        working-directory: apps/mobile/build/fotos
+        run: |
+          for foto in *.png; do
+            ffmpeg -loglevel error -y -i "$foto" -vf scale=360:-1 -q:v 6 chica.jpg < /dev/null || continue
+            echo "FOTO $foto $(base64 -w0 chica.jpg)"
+          done
       - if: failure()
         run: docker compose logs --no-color --tail 100

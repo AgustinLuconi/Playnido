@@ -36,7 +36,7 @@ adb logcat -v raw -s flutter:I | while read -r linea; do
 done &
 trap 'kill $! 2>/dev/null || true; adb logcat -d > "$FOTOS/registro.txt" || true' EXIT
 
-flutter test integration_test/app_test.dart -d emulator-5554 \
+flutter test integration_test/app_test.dart --reporter expanded -d emulator-5554 \
   --dart-define=E2E_SERVER=http://10.0.2.2:8080 \
   --dart-define=E2E_EMAIL="$E2E_EMAIL" \
   --dart-define=E2E_PASSWORD="$E2E_PASSWORD"

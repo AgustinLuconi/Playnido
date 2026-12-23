@@ -4,6 +4,8 @@
 /// ejecuta `correr.sh`, que mira los avisos "PEDIDO" en el registro.
 library;
 
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -33,7 +35,8 @@ void main() {
     }
 
     Future<void> ask(String action, [int milliseconds = 4000]) async {
-      debugPrint('PEDIDO $action');
+      // Por fuera de la prueba, que se guarda lo impreso: así llega al registro de Android.
+      Zone.root.print('PEDIDO $action');
       await wait(milliseconds);
     }
 
