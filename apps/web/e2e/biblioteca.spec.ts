@@ -57,20 +57,24 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
 
   // Adelantar pide solo una parte del archivo y sigue sonando desde ahí.
   await player.getByLabel('Posición').fill('15')
-  await expect.poll(() => audio.evaluate((a: HTMLVideoElement) => a.currentTime)).toBeGreaterThan(15.5)
+  await expect
+    .poll(() => audio.evaluate((a: HTMLVideoElement) => a.currentTime))
+    .toBeGreaterThan(15.5)
 
   // Al terminar pasa solo al siguiente (la lista va de lo más nuevo a lo más viejo).
   await expect(player.getByText('Zamba del nido')).toBeVisible()
   await player.getByRole('button', { name: 'Pausar' }).click()
   expect(await audio.evaluate((a: HTMLVideoElement) => a.paused)).toBe(true)
 
-  await guest.getByRole('button', { name: 'Editar Zamba del nido' }).click()
+  await guest.getByRole('button', { name: 'Opciones de Zamba del nido' }).click()
+  await guest.getByRole('button', { name: 'Editar o borrar' }).click()
   await guest.getByLabel('Título').fill('Zamba nueva')
   if (shots) await guest.screenshot({ path: `${shots}/4-editar.png` })
   await guest.getByRole('button', { name: 'Guardar' }).click()
   await expect(player.getByText('Zamba nueva')).toBeVisible()
 
-  await guest.getByRole('button', { name: 'Editar Zamba nueva' }).click()
+  await guest.getByRole('button', { name: 'Opciones de Zamba nueva' }).click()
+  await guest.getByRole('button', { name: 'Editar o borrar' }).click()
   await guest.getByRole('button', { name: 'Borrar' }).click()
   await guest.getByRole('button', { name: 'Borrar' }).click()
   await expect(guest.getByText('Zamba nueva')).toHaveCount(0)
@@ -78,7 +82,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
 
   // Lo de Ana no aparece en la otra cuenta.
   await page.reload()
-  await expect(page.getByRole('button', { name: 'Música' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Música' })).toBeVisible()
   await expect(page.getByText('Cueca larga')).toHaveCount(0)
 
   await guest.getByRole('button', { name: 'Cerrar sesión' }).click()

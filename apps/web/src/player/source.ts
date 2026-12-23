@@ -42,9 +42,7 @@ export class MediaSource {
             label: `${Math.min(width, height)}p`,
           }))
           this.onQualities(
-            levels.length > 1
-              ? [{ level: AUTO, label: 'Automática' }, ...levels.toReversed()]
-              : [],
+            levels.length > 1 ? [{ level: AUTO, label: 'Automática' }, ...levels.toReversed()] : [],
           )
         })
         hls.on(HlsPlayer.Events.ERROR, (_, data) => {

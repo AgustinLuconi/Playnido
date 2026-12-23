@@ -1,27 +1,37 @@
-import { Pencil } from 'lucide-react'
+import { EllipsisVertical } from 'lucide-react'
+import { useState } from 'react'
 import type { MediaItem } from '../lib/api.ts'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
 import { startPosition } from '../player/resume.ts'
 import { Cover } from './Cover.tsx'
+import { FavoriteButton } from './FavoriteButton.tsx'
+import { ItemMenu } from './ItemMenu.tsx'
 
-export function VideoGrid({
-  items,
-  onEdit,
-}: {
-  items: MediaItem[]
-  onEdit: (item: MediaItem) => void
-}) {
+export function VideoGrid({ items }: { items: MediaItem[] }) {
+  const [menuId, setMenuId] = useState<string | null>(null)
+  const menuItem = items.find((item) => item.id === menuId)
   return (
-    <ul className="mt-2 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
-      {items.map((item) => (
-        <VideoCard key={item.id} item={item} onEdit={() => onEdit(item)} />
-      ))}
-    </ul>
+    <>
+      <ul aria-label="Videos" className="mt-2 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((item) => (
+          <VideoCard key={item.id} item={item} list={items} onMenu={() => setMenuId(item.id)} />
+        ))}
+      </ul>
+      {menuItem && <ItemMenu item={menuItem} onClose={() => setMenuId(null)} />}
+    </>
   )
 }
 
-function VideoCard({ item, onEdit }: { item: MediaItem; onEdit: () => void }) {
+function VideoCard({
+  item,
+  list,
+  onMenu,
+}: {
+  item: MediaItem
+  list: MediaItem[]
+  onMenu: () => void
+}) {
   const player = usePlayer()
   const isReady = item.status === 'ready'
   const isCurrent = player.current?.id === item.id
@@ -35,7 +45,7 @@ function VideoCard({ item, onEdit }: { item: MediaItem; onEdit: () => void }) {
         aria-label={`Reproducir ${item.title}`}
         aria-current={isCurrent || undefined}
         onClick={() =>
-          isCurrent && !player.audioOnly ? player.setExpanded(true) : player.play(item)
+          isCurrent && !player.audioOnly ? player.setExpanded(true) : player.play(list, item)
         }
         className="relative block aspect-video w-full overflow-hidden rounded-xl bg-line"
       >
@@ -79,13 +89,14 @@ function VideoCard({ item, onEdit }: { item: MediaItem; onEdit: () => void }) {
             <p className="mt-0.5 truncate text-sm text-soft">{item.artist}</p>
           )}
         </div>
+        {isReady && <FavoriteButton item={item} />}
         <button
           type="button"
-          className="btn-icon"
-          aria-label={`Editar ${item.title}`}
-          onClick={onEdit}
+          className="btn-icon -ml-2"
+          aria-label={`Opciones de ${item.title}`}
+          onClick={onMenu}
         >
-          <Pencil className="size-5" />
+          <EllipsisVertical className="size-5" />
         </button>
       </div>
     </li>

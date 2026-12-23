@@ -76,7 +76,7 @@ El nombre de la app está en `apps/web/src/brand.ts`.
 
 - [x] 1. Cuentas con invitación, subir música y escucharla
 - [x] 2. Video, calidades y pasar a solo audio
-- [ ] 3. Listas, cola, favoritos, historial y búsqueda
+- [x] 3. Listas, cola, favoritos, historial y búsqueda
 - [ ] 4. App Android: pantalla bloqueada, descargas y video flotante
 - [ ] 5. Publicar, canales, reclamos, moderación y catálogo libre
 - [ ] 6. Recomendaciones y letras

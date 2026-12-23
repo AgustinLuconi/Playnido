@@ -3,18 +3,21 @@
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 from pathlib import PurePosixPath
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
 from app.models import (
+    Favorite,
     Job,
     MediaItem,
     MediaKind,
     MediaStatus,
+    Play,
     PlaybackPosition,
     Rendition,
     RenditionKind,
@@ -41,6 +44,7 @@ EXTENSIONS = {
     ".avi": "video/x-msvideo",
 }
 MB = 1024 * 1024
+HISTORY_SIZE = 100
 
 
 class LibraryError(Exception):
@@ -155,6 +159,43 @@ def save_position(db: Session, user: User, item: MediaItem, seconds: float) -> N
             set_={"seconds": seconds, "updated_at": func.now()},
         )
     )
+    db.commit()
+
+
+def favorites(db: Session, user: User) -> set[uuid.UUID]:
+    return set(db.scalars(select(Favorite.item_id).where(Favorite.user_id == user.id)))
+
+
+def set_favorite(db: Session, user: User, item: MediaItem, value: bool) -> None:
+    if value:
+        db.execute(
+            insert(Favorite).values(user_id=user.id, item_id=item.id).on_conflict_do_nothing()
+        )
+    else:
+        db.execute(delete(Favorite).where(Favorite.user_id == user.id, Favorite.item_id == item.id))
+    db.commit()
+
+
+def add_play(db: Session, user: User, item: MediaItem) -> None:
+    db.add(Play(user_id=user.id, item_id=item.id))
+    db.commit()
+
+
+def history(db: Session, user: User) -> list[tuple[uuid.UUID, datetime]]:
+    """Lo último que escuchó o vio, sin repetir: cada cosa aparece por su última vez."""
+    last = func.max(Play.played_at)
+    rows = db.execute(
+        select(Play.item_id, last)
+        .where(Play.user_id == user.id)
+        .group_by(Play.item_id)
+        .order_by(last.desc())
+        .limit(HISTORY_SIZE)
+    )
+    return [(item_id, played_at) for item_id, played_at in rows]
+
+
+def clear_history(db: Session, user: User) -> None:
+    db.execute(delete(Play).where(Play.user_id == user.id))
     db.commit()
 
 

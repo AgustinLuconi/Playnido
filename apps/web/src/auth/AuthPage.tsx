@@ -36,7 +36,11 @@ export function AuthPage({ invite }: { invite: string | null }) {
       <div>
         <div className="flex items-end" aria-hidden="true">
           {NEST.map((id, index) => (
-            <Egg key={id} id={id} className={`size-20 md:size-28 ${index ? '-ml-8 md:-ml-10' : ''}`} />
+            <Egg
+              key={id}
+              id={id}
+              className={`size-20 md:size-28 ${index ? '-ml-8 md:-ml-10' : ''}`}
+            />
           ))}
         </div>
         <h1 className="mt-4 text-5xl leading-none font-bold tracking-tight md:text-7xl">{BRAND}</h1>
@@ -46,7 +50,9 @@ export function AuthPage({ invite }: { invite: string | null }) {
       </div>
 
       <form onSubmit={onSubmit} className="w-full max-w-sm">
-        <h2 className="text-2xl font-semibold">{invite ? 'Creá tu cuenta' : 'Entrá a tu cuenta'}</h2>
+        <h2 className="text-2xl font-semibold">
+          {invite ? 'Creá tu cuenta' : 'Entrá a tu cuenta'}
+        </h2>
         {invite && (
           <label className="mt-5 block font-medium">
             Nombre

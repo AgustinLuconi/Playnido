@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 from app.models import MediaKind, MediaStatus, Role, Visibility
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+PlaylistName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+]
 Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)]
 
@@ -60,6 +63,7 @@ class MediaOut(BaseModel):
     status: MediaStatus
     progress: int
     position_seconds: float
+    favorite: bool
     visibility: Visibility
     error: str | None
     cover_url: str | None
@@ -80,6 +84,29 @@ class MediaPatch(BaseModel):
 
 class PositionIn(BaseModel):
     seconds: float = Field(ge=0, le=1_000_000, allow_inf_nan=False)
+
+
+class PlaylistIn(BaseModel):
+    name: PlaylistName
+
+
+class PlaylistItemIn(BaseModel):
+    item_id: uuid.UUID
+
+
+class PlaylistOrderIn(BaseModel):
+    item_ids: list[uuid.UUID] = Field(max_length=5000)
+
+
+class PlaylistOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    item_ids: list[uuid.UUID]
+
+
+class HistoryEntryOut(BaseModel):
+    item_id: uuid.UUID
+    played_at: datetime
 
 
 class PlayOut(BaseModel):

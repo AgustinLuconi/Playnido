@@ -35,6 +35,17 @@ export function VideoStage({ visible, children }: { visible: boolean; children: 
       .catch(() => undefined)
 
   const open = visible && expanded
+  // El botón atrás del celular achica el video en vez de salir de la página.
+  useEffect(() => {
+    const isVideoEntry = () => Boolean((history.state as { video?: boolean } | null)?.video)
+    if (open && !isVideoEntry()) history.pushState({ video: true }, '', location.href)
+    if (!open && isVideoEntry()) history.back()
+    if (!open) return
+    const onBack = () => !isVideoEntry() && setExpanded(false)
+    window.addEventListener('popstate', onBack)
+    return () => window.removeEventListener('popstate', onBack)
+  }, [open, setExpanded])
+
   return (
     <section
       ref={ref}
@@ -74,7 +85,11 @@ export function VideoStage({ visible, children }: { visible: boolean; children: 
             </select>
           )}
           {player.canAudioOnly && (
-            <button type="button" className="btn-quiet px-3" onClick={() => player.setAudioOnly(true)}>
+            <button
+              type="button"
+              className="btn-quiet px-3"
+              onClick={() => player.setAudioOnly(true)}
+            >
               <Headphones className="size-5" aria-hidden="true" />
               Solo audio
             </button>

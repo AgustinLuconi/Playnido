@@ -181,7 +181,8 @@ def test_edit_and_delete(
 ) -> None:
     item_id = upload(ana, make_audio("editar.mp3", title="Del archivo"))
     edited = ana.patch(f"/api/media/{item_id}", json={"title": " A mano ", "artist": ""})
-    assert (edited.json()["title"], edited.json()["artist"]) == ("A mano", None)
+    assert edited.status_code == 204
+    assert (only_item(ana)["title"], only_item(ana)["artist"]) == ("A mano", None)
     convert()
     assert only_item(ana)["title"] == "A mano"
 

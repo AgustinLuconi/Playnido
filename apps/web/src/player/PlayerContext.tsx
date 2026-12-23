@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import {
   createContext,
   useCallback,
@@ -10,6 +11,19 @@ import {
 } from 'react'
 import { api, type MediaItem } from '../lib/api.ts'
 import { VideoStage } from './VideoStage.tsx'
+import {
+  createQueue,
+  currentEntry,
+  EMPTY,
+  insert,
+  keepOnly,
+  moveUp,
+  neighbor,
+  remove,
+  setShuffled,
+  type Queue,
+  type Repeat,
+} from './queue.ts'
 import { remembersPosition, startPosition } from './resume.ts'
 import { AUTO, MediaSource, type Quality } from './source.ts'
 
@@ -30,7 +44,18 @@ interface Player {
   expanded: boolean
   qualities: Quality[]
   quality: number
-  play: (item: MediaItem) => void
+  /** Lo que viene, ya sin lo que no se puede reproducir. */
+  upcoming: { key: number; item: MediaItem }[]
+  shuffled: boolean
+  repeat: Repeat
+  /** Reproduce `list` empezando por `item`. Sin `item`, desde el principio (o al azar). */
+  play: (list: MediaItem[], item?: MediaItem, shuffled?: boolean) => void
+  playEntry: (key: number) => void
+  enqueue: (items: MediaItem[], where: 'next' | 'last') => void
+  dequeue: (key: number) => void
+  advance: (key: number) => void
+  setShuffled: (shuffled: boolean) => void
+  setRepeat: (repeat: Repeat) => void
   toggle: () => void
   next: () => void
   previous: () => void
@@ -52,6 +77,8 @@ export function usePlayer(): Player {
 
 const VOLUME_KEY = 'volumen'
 const SAVE_EVERY_MS = 10_000
+/** Cuánto hay que escuchar para que quede en el historial. */
+const COUNTS_AFTER_SECONDS = 10
 
 function savedVolume(): number {
   const value = Number(localStorage.getItem(VOLUME_KEY) ?? 1)
@@ -63,6 +90,7 @@ function savedVolume(): number {
  * ahí, y nunca se mueve de lugar en la página porque eso cortaría la reproducción.
  */
 export function PlayerProvider({ items, children }: { items: MediaItem[]; children: ReactNode }) {
+  const queryClient = useQueryClient()
   const mediaRef = useRef<HTMLVideoElement>(null)
   const sourceRef = useRef<MediaSource>(null)
   const requestRef = useRef(0)
@@ -71,7 +99,9 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   // Lo que se guardó en esta visita es más nuevo que lo que vino con la lista.
   const positionsRef = useRef(new Map<string, number>())
   const lastSaveRef = useRef(0)
-  const [currentId, setCurrentId] = useState<string | null>(null)
+  const listenedRef = useRef({ seconds: 0, last: 0, counted: false })
+  const [queue, setQueue] = useState<Queue>(EMPTY)
+  const [repeat, setRepeat] = useState<Repeat>('off')
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [time, setTime] = useState(0)
@@ -84,18 +114,20 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   const [qualities, setQualities] = useState<Quality[]>([])
   const [quality, setQualityState] = useState(AUTO)
 
-  const current = useMemo(
-    () => items.find((item) => item.id === currentId && item.status === 'ready') ?? null,
-    [items, currentId],
+  const byId = useMemo(
+    () => new Map(items.filter((item) => item.status === 'ready').map((item) => [item.id, item])),
+    [items],
   )
-  // Después de un tema viene otro tema, y después de un video, otro video.
-  const queue = useMemo(
-    () => items.filter((item) => item.status === 'ready' && item.kind === current?.kind),
-    [items, current?.kind],
+  const currentId = currentEntry(queue)?.id ?? null
+  const current = (currentId && byId.get(currentId)) || null
+  const upcoming = useMemo(
+    () =>
+      queue.entries.slice(queue.index + 1).flatMap(({ key, id }) => {
+        const item = byId.get(id)
+        return item ? [{ key, item }] : []
+      }),
+    [queue, byId],
   )
-  const index = current ? queue.indexOf(current) : -1
-  const nextItem = index >= 0 ? queue[index + 1] : undefined
-  const previousItem = index > 0 ? queue[index - 1] : undefined
 
   const savePosition = useCallback(() => {
     const seconds = mediaRef.current?.currentTime ?? 0
@@ -115,7 +147,6 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     const request = ++requestRef.current
     const isCurrent = () => request === requestRef.current
     media.pause()
-    setCurrentId(item.id)
     setTime(from)
     setError(null)
     setLoading(true)
@@ -141,22 +172,54 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     }
   }, [])
 
+  /** Pasa a `queue`, que ya apunta a lo que tiene que sonar. */
   const start = useCallback(
-    (item: MediaItem) => {
+    (target: Queue) => {
+      const item = byId.get(currentEntry(target)?.id ?? '')
+      if (!item) return null
       savePosition()
       retriedRef.current = false
+      listenedRef.current = { seconds: 0, last: 0, counted: false }
+      setQueue(target)
       const saved = positionsRef.current.get(item.id) ?? item.position_seconds
       void load(item, startPosition(item, saved), audioOnly)
+      return item
     },
-    [load, savePosition, audioOnly],
+    [byId, load, savePosition, audioOnly],
   )
 
   const play = useCallback(
-    (item: MediaItem) => {
-      start(item)
-      setExpanded(item.kind === 'video' && !audioOnly)
+    (list: MediaItem[], item?: MediaItem, shuffled = false) => {
+      const ids = list.filter(({ id }) => byId.has(id)).map(({ id }) => id)
+      const started = start(createQueue(ids, item?.id ?? null, shuffled))
+      if (started) setExpanded(started.kind === 'video' && !audioOnly)
     },
-    [start, audioOnly],
+    [start, byId, audioOnly],
+  )
+
+  const goTo = useCallback(
+    (index: number | null) => {
+      if (index !== null) start({ ...queue, index })
+    },
+    [queue, start],
+  )
+
+  const playEntry = useCallback(
+    (key: number) => goTo(queue.entries.findIndex((entry) => entry.key === key)),
+    [goTo, queue],
+  )
+
+  const enqueue = useCallback(
+    (list: MediaItem[], where: 'next' | 'last') => {
+      const added = insert(
+        queue,
+        list.map(({ id }) => id),
+        where,
+      )
+      if (queue.index < 0) start(added)
+      else setQueue(added)
+    },
+    [queue, start],
   )
 
   const setAudioOnly = useCallback(
@@ -186,15 +249,34 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     setTime(seconds)
   }, [])
 
-  const next = useCallback(() => {
-    if (nextItem) start(nextItem)
-  }, [nextItem, start])
+  const nextIndex = neighbor(queue, 1, repeat)
+  const previousIndex = neighbor(queue, -1, repeat)
+
+  const next = useCallback(() => goTo(nextIndex), [goTo, nextIndex])
 
   const previous = useCallback(() => {
     // Como en cualquier reproductor: primero vuelve al principio.
-    if ((mediaRef.current?.currentTime ?? 0) > 3 || !previousItem) seek(0)
-    else start(previousItem)
-  }, [previousItem, start, seek])
+    if ((mediaRef.current?.currentTime ?? 0) > 3 || previousIndex === null) seek(0)
+    else goTo(previousIndex)
+  }, [previousIndex, goTo, seek])
+
+  const count = useCallback(() => {
+    if (!current || listenedRef.current.counted) return
+    listenedRef.current.counted = true
+    api
+      .addPlay(current.id)
+      .then(() => queryClient.invalidateQueries({ queryKey: ['history'] }))
+      .catch(() => undefined)
+  }, [current, queryClient])
+
+  const onEnded = () => {
+    count()
+    if (repeat === 'one' || (repeat === 'all' && queue.entries.length === 1)) {
+      listenedRef.current = { seconds: 0, last: 0, counted: false }
+      seek(0)
+      void mediaRef.current?.play().catch(() => undefined)
+    } else next()
+  }
 
   const setVolume = useCallback((value: number) => {
     setVolumeState(value)
@@ -225,14 +307,18 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     if (mediaRef.current) mediaRef.current.volume = volume
   }, [volume])
 
-  // Si borran lo que suena, o se sale de la cuenta, se detiene.
+  // Lo que se borra de la biblioteca sale de la cola; si era lo que sonaba, se detiene.
+  if (currentId && !current) setQueue(EMPTY)
+  else {
+    const kept = keepOnly(queue, new Set(byId.keys()))
+    if (kept !== queue) setQueue(kept)
+  }
   useEffect(() => {
-    if (currentId && !current) {
-      requestRef.current++
-      mediaRef.current?.pause()
-      sourceRef.current?.unload()
-    }
-  }, [currentId, current])
+    if (currentId) return
+    requestRef.current++
+    mediaRef.current?.pause()
+    sourceRef.current?.unload()
+  }, [currentId])
   useEffect(
     () => () => {
       requestRef.current++
@@ -274,7 +360,7 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
       ['play', toggle],
       ['pause', toggle],
       ['previoustrack', previous],
-      ['nexttrack', nextItem ? next : null],
+      ['nexttrack', nextIndex !== null ? next : null],
       ['seekto', (details) => details.seekTime != null && seek(details.seekTime)],
     ]
     for (const [action, handler] of handlers) {
@@ -284,7 +370,7 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
         // Este navegador no tiene ese control.
       }
     }
-  }, [toggle, previous, next, nextItem, seek])
+  }, [toggle, previous, next, nextIndex, seek])
 
   const value: Player = {
     current,
@@ -294,14 +380,23 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     duration: duration || current?.duration_seconds || 0,
     volume,
     error,
-    hasPrevious: index >= 0,
-    hasNext: Boolean(nextItem),
+    hasPrevious: current !== null,
+    hasNext: nextIndex !== null,
     audioOnly,
     canAudioOnly,
     expanded,
     qualities,
     quality,
+    upcoming,
+    shuffled: queue.shuffled,
+    repeat,
     play,
+    playEntry,
+    enqueue,
+    dequeue: (key) => setQueue(remove(queue, key)),
+    advance: (key) => setQueue(moveUp(queue, key)),
+    setShuffled: (shuffled) => setQueue(setShuffled(queue, shuffled)),
+    setRepeat,
     toggle,
     next,
     previous,
@@ -337,6 +432,12 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
             const media = event.currentTarget
             if (media.readyState < 1) return
             setTime(media.currentTime)
+            // Cuenta lo escuchado de verdad: adelantar no suma.
+            const listened = listenedRef.current
+            const step = media.currentTime - listened.last
+            if (step > 0 && step < 2) listened.seconds += step
+            listened.last = media.currentTime
+            if (listened.seconds >= COUNTS_AFTER_SECONDS) count()
             if (!media.paused && Date.now() - lastSaveRef.current > SAVE_EVERY_MS) {
               retriedRef.current = false // Ya anduvo un rato: si vuelve a fallar, reintenta.
               savePosition()
@@ -347,7 +448,7 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
             const seconds = event.currentTarget.duration
             setDuration(Number.isFinite(seconds) ? seconds : 0)
           }}
-          onEnded={next}
+          onEnded={onEnded}
           onError={(event) => event.currentTarget.src && onFail()}
         />
       </VideoStage>

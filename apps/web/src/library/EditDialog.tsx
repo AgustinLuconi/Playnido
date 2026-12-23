@@ -51,7 +51,11 @@ export function EditDialog({ item, onClose }: { item: MediaItem; onClose: () => 
   }
 
   return (
-    <Dialog title={item.kind === 'video' ? 'Editar video' : 'Editar tema'} onClose={onClose} key="editar">
+    <Dialog
+      title={item.kind === 'video' ? 'Editar video' : 'Editar tema'}
+      onClose={onClose}
+      key="editar"
+    >
       <form
         onSubmit={(event) => {
           event.preventDefault()
@@ -60,7 +64,13 @@ export function EditDialog({ item, onClose }: { item: MediaItem; onClose: () => 
       >
         <label className="mt-4 block font-medium">
           Título
-          <input name="title" required maxLength={200} defaultValue={item.title} className="field" />
+          <input
+            name="title"
+            required
+            maxLength={200}
+            defaultValue={item.title}
+            className="field"
+          />
         </label>
         <label className="mt-3 block font-medium">
           {item.kind === 'video' ? 'Canal o autor' : 'Artista'}

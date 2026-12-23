@@ -1,14 +1,25 @@
-import { LoaderCircle, MonitorPlay, Pause, Play, SkipBack, SkipForward, Volume2 } from 'lucide-react'
-import type { CSSProperties } from 'react'
+import {
+  ListMusic,
+  LoaderCircle,
+  MonitorPlay,
+  Pause,
+  Play,
+  SkipBack,
+  SkipForward,
+  Volume2,
+} from 'lucide-react'
+import { useState, type CSSProperties } from 'react'
 import { Cover } from '../library/Cover.tsx'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from './PlayerContext.tsx'
+import { QueueDialog } from './QueueDialog.tsx'
 
 const fill = (value: number, max: number) =>
   ({ '--fill': `${max ? Math.min(100, (value / max) * 100) : 0}%` }) as CSSProperties
 
 export function PlayerBar() {
   const player = usePlayer()
+  const [showQueue, setShowQueue] = useState(false)
   const { current, duration, time } = player
   if (!current) return null
   const position = Math.min(time, duration)
@@ -86,20 +97,20 @@ export function PlayerBar() {
 
         <div className="hidden items-center justify-end gap-2 md:flex">
           {player.audioOnly && player.canAudioOnly && watch}
-        <label className="flex items-center gap-2 text-soft">
-          <Volume2 className="size-5" aria-hidden="true" />
-          <span className="sr-only">Volumen</span>
-          <input
-            type="range"
-            className="range max-w-28"
-            min={0}
-            max={1}
-            step={0.01}
-            value={player.volume}
-            style={fill(player.volume, 1)}
-            onChange={(event) => player.setVolume(Number(event.target.value))}
-          />
-        </label>
+          <label className="flex items-center gap-2 text-soft">
+            <Volume2 className="size-5" aria-hidden="true" />
+            <span className="sr-only">Volumen</span>
+            <input
+              type="range"
+              className="range max-w-28"
+              min={0}
+              max={1}
+              step={0.01}
+              value={player.volume}
+              style={fill(player.volume, 1)}
+              onChange={(event) => player.setVolume(Number(event.target.value))}
+            />
+          </label>
         </div>
 
         <div className="col-span-full flex items-center gap-3 text-sm text-soft tabular-nums">
@@ -117,8 +128,18 @@ export function PlayerBar() {
             onChange={(event) => player.seek(Number(event.target.value))}
           />
           <span>{formatTime(duration)}</span>
+          <button
+            type="button"
+            className="btn-icon -my-2 -mr-3"
+            aria-label="Cola"
+            title="Cola"
+            onClick={() => setShowQueue(true)}
+          >
+            <ListMusic className="size-5" />
+          </button>
         </div>
       </div>
+      {showQueue && <QueueDialog onClose={() => setShowQueue(false)} />}
     </section>
   )
 }

@@ -30,6 +30,8 @@ export function App() {
   }
   if (me.data) return <LibraryPage user={me.data} />
   const invite =
-    location.pathname === '/registro' ? new URLSearchParams(location.search).get('invitacion') : null
+    location.pathname === '/registro'
+      ? new URLSearchParams(location.search).get('invitacion')
+      : null
   return <AuthPage invite={invite} />
 }

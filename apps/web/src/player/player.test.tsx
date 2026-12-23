@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { api, type MediaItem } from '../lib/api.ts'
@@ -13,6 +14,7 @@ const item = (
   id,
   kind,
   progress: 100,
+  favorite: false,
   position_seconds: kind === 'video' ? 30 : 0,
   title: `Tema ${id}`,
   artist: null,
@@ -35,26 +37,40 @@ const playUrl = vi.spyOn(api, 'play')
 function Buttons() {
   const player = usePlayer()
   return items.map((i) => (
-    <button key={i.id} onClick={() => player.play(i)}>
+    <button
+      key={i.id}
+      onClick={() =>
+        player.play(
+          items.filter((other) => other.kind === i.kind),
+          i,
+        )
+      }
+    >
       {i.id}
     </button>
   ))
 }
 
 const view = (list: MediaItem[]) => (
-  <PlayerProvider items={list}>
-    <Buttons />
-    <PlayerBar />
-  </PlayerProvider>
+  <QueryClientProvider client={new QueryClient()}>
+    <PlayerProvider items={list}>
+      <Buttons />
+      <PlayerBar />
+    </PlayerProvider>
+  </QueryClientProvider>
 )
 
 const audio = () => document.querySelector('video')!
 
 const save = vi.spyOn(api, 'savePosition').mockResolvedValue(undefined)
 
+const addPlay = vi.spyOn(api, 'addPlay').mockResolvedValue(undefined)
+
 beforeEach(() => {
+  addPlay.mockClear()
   save.mockClear()
   localStorage.clear()
+  history.replaceState(null, '')
   playUrl.mockReset().mockImplementation(async (id) => ({
     type: 'file',
     url: `/archivo/${id}`,
@@ -68,7 +84,8 @@ beforeEach(() => {
   })
 })
 
-const click = (name: string) => act(async () => fireEvent.click(screen.getByRole('button', { name })))
+const click = (name: string) =>
+  act(async () => fireEvent.click(screen.getByRole('button', { name })))
 
 it('al terminar pasa al siguiente que esté listo', async () => {
   render(view(items))
@@ -82,7 +99,11 @@ it('al terminar pasa al siguiente que esté listo', async () => {
 it('si se elige otro tema enseguida, gana el último', async () => {
   let release = () => {}
   playUrl.mockImplementationOnce(
-    () => new Promise((resolve) => (release = () => resolve({ type: 'file', url: '/archivo/lento', audio_url: null }))),
+    () =>
+      new Promise(
+        (resolve) =>
+          (release = () => resolve({ type: 'file', url: '/archivo/lento', audio_url: null })),
+      ),
   )
   render(view(items))
   await click('a')
@@ -151,4 +172,36 @@ it('un video casi terminado arranca de nuevo', () => {
   const long = { ...item('v', 'ready', 'video'), duration_seconds: 600 }
   expect([2, 100, 584, 590].map((s) => startPosition(long, s))).toEqual([0, 100, 584, 0])
   expect(startPosition(item('a'), 40)).toBe(0)
+})
+
+it('queda en el historial recién después de escuchar diez segundos', async () => {
+  vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4)
+  render(view(items))
+  await click('a')
+  const listenTo = (second: number) =>
+    act(async () => {
+      audio().currentTime = second
+      fireEvent.timeUpdate(audio())
+    })
+  await listenTo(1)
+  await listenTo(40) // Adelantar no cuenta.
+  for (let second = 41; second <= 48; second++) await listenTo(second)
+  expect(addPlay).not.toHaveBeenCalled()
+  for (let second = 49; second <= 60; second++) await listenTo(second)
+  expect(addPlay.mock.calls).toEqual([['a']])
+})
+
+it('repetir todo vuelve al primero', async () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false
+  }
+  render(view(items))
+  await click('c')
+  await click('Cola')
+  await click('Sin repetir')
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toContain('/archivo/a')
 })

@@ -11,17 +11,22 @@ from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app import accounts, library
+from app import accounts, library, playlists
 from app.config import Settings, get_settings
 from app.db import get_db
 from app.hls import PLAYLIST_TYPE, master_playlist, media_playlist
-from app.models import MediaItem, RenditionKind, Role, User
+from app.models import MediaItem, Playlist, RenditionKind, Role, User
 from app.schemas import (
+    HistoryEntryOut,
     InviteOut,
     LibraryOut,
     LoginIn,
     MediaOut,
     MediaPatch,
+    PlaylistIn,
+    PlaylistItemIn,
+    PlaylistOrderIn,
+    PlaylistOut,
     PlayOut,
     PositionIn,
     RegisterIn,
@@ -100,7 +105,25 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
-def _media_out(item: MediaItem, storage: Storage, position: float = 0) -> MediaOut:
+def owned_playlist(playlist_id: uuid.UUID, db: Db, user: CurrentUser) -> Playlist:
+    playlist = playlists.get_owned(db, user, playlist_id)
+    if playlist is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No encontramos esa lista.")
+    return playlist
+
+
+OwnedPlaylist = Annotated[Playlist, Depends(owned_playlist)]
+
+
+def _playlist_out(playlist: Playlist) -> PlaylistOut:
+    return PlaylistOut(
+        id=playlist.id, name=playlist.name, item_ids=[e.item_id for e in playlist.entries]
+    )
+
+
+def _media_out(
+    item: MediaItem, storage: Storage, position: float = 0, favorite: bool = False
+) -> MediaOut:
     return MediaOut(
         id=item.id,
         kind=item.kind,
@@ -111,6 +134,7 @@ def _media_out(item: MediaItem, storage: Storage, position: float = 0) -> MediaO
         status=item.status,
         progress=item.progress,
         position_seconds=position,
+        favorite=favorite,
         visibility=item.visibility,
         error=item.error,
         cover_url=storage.play_url(item.cover_key, "image/jpeg") if item.cover_key else None,
@@ -176,9 +200,10 @@ def create_invite(db: Db, config: Config, admin: Annotated[User, Depends(admin_u
 @app.get("/api/media")
 def list_media(db: Db, storage: Files, config: Config, user: CurrentUser) -> LibraryOut:
     positions = library.positions(db, user)
+    favorites = library.favorites(db, user)
     return LibraryOut(
         items=[
-            _media_out(item, storage, positions.get(item.id, 0))
+            _media_out(item, storage, positions.get(item.id, 0), item.id in favorites)
             for item in library.list_items(db, user)
         ],
         used_bytes=library.used_bytes(db, user.id),
@@ -200,12 +225,11 @@ def start_upload(
 
 
 @app.post("/api/media/{item_id}/complete", status_code=202)
-def finish_upload(item: OwnedItem, db: Db, storage: Files) -> MediaOut:
+def finish_upload(item: OwnedItem, db: Db, storage: Files) -> None:
     try:
         library.finish_upload(db, storage, item)
     except library.LibraryError as error:
         raise HTTPException(409, str(error)) from error
-    return _media_out(item, storage)
 
 
 @app.get("/api/media/{item_id}/play")
@@ -242,8 +266,23 @@ def save_position(body: PositionIn, item: OwnedItem, db: Db, user: CurrentUser) 
     library.save_position(db, user, item, body.seconds)
 
 
-@app.patch("/api/media/{item_id}")
-def edit_media(body: MediaPatch, item: OwnedItem, db: Db, storage: Files) -> MediaOut:
+@app.put("/api/media/{item_id}/favorite", status_code=204)
+def add_favorite(item: OwnedItem, db: Db, user: CurrentUser) -> None:
+    library.set_favorite(db, user, item, True)
+
+
+@app.delete("/api/media/{item_id}/favorite", status_code=204)
+def remove_favorite(item: OwnedItem, db: Db, user: CurrentUser) -> None:
+    library.set_favorite(db, user, item, False)
+
+
+@app.post("/api/media/{item_id}/plays", status_code=204)
+def add_play(item: OwnedItem, db: Db, user: CurrentUser) -> None:
+    library.add_play(db, user, item)
+
+
+@app.patch("/api/media/{item_id}", status_code=204)
+def edit_media(body: MediaPatch, item: OwnedItem, db: Db) -> None:
     changes = body.model_dump(exclude_unset=True)
     if changes.get("title"):
         item.title = changes["title"]
@@ -252,12 +291,80 @@ def edit_media(body: MediaPatch, item: OwnedItem, db: Db, storage: Files) -> Med
     if "album" in changes:
         item.album = changes["album"] or None
     db.commit()
-    return _media_out(item, storage)
 
 
 @app.delete("/api/media/{item_id}", status_code=204)
 def delete_media(item: OwnedItem, db: Db, storage: Files) -> None:
     library.delete_item(db, storage, item)
+
+
+# --- Historial ---
+
+
+@app.get("/api/history")
+def history(db: Db, user: CurrentUser) -> list[HistoryEntryOut]:
+    return [
+        HistoryEntryOut(item_id=item_id, played_at=played_at)
+        for item_id, played_at in library.history(db, user)
+    ]
+
+
+@app.delete("/api/history", status_code=204)
+def clear_history(db: Db, user: CurrentUser) -> None:
+    library.clear_history(db, user)
+
+
+# --- Listas ---
+
+
+@app.get("/api/playlists")
+def list_playlists(db: Db, user: CurrentUser) -> list[PlaylistOut]:
+    return [_playlist_out(playlist) for playlist in playlists.list_owned(db, user)]
+
+
+@app.post("/api/playlists", status_code=201)
+def create_playlist(body: PlaylistIn, db: Db, user: CurrentUser) -> PlaylistOut:
+    try:
+        return _playlist_out(playlists.create(db, user, body.name))
+    except playlists.PlaylistError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@app.patch("/api/playlists/{playlist_id}", status_code=204)
+def rename_playlist(body: PlaylistIn, playlist: OwnedPlaylist, db: Db) -> None:
+    playlist.name = body.name
+    db.commit()
+
+
+@app.delete("/api/playlists/{playlist_id}", status_code=204)
+def delete_playlist(playlist: OwnedPlaylist, db: Db) -> None:
+    db.delete(playlist)
+    db.commit()
+
+
+@app.post("/api/playlists/{playlist_id}/items", status_code=204)
+def add_to_playlist(
+    body: PlaylistItemIn, playlist: OwnedPlaylist, db: Db, user: CurrentUser
+) -> None:
+    if library.get_owned(db, user, body.item_id) is None:
+        raise HTTPException(404, "No lo encontramos. Puede que ya no exista.")
+    try:
+        playlists.add(db, playlist, body.item_id)
+    except playlists.PlaylistError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@app.delete("/api/playlists/{playlist_id}/items/{item_id}", status_code=204)
+def remove_from_playlist(item_id: uuid.UUID, playlist: OwnedPlaylist, db: Db) -> None:
+    playlists.remove(db, playlist, item_id)
+
+
+@app.put("/api/playlists/{playlist_id}/order", status_code=204)
+def reorder_playlist(body: PlaylistOrderIn, playlist: OwnedPlaylist, db: Db) -> None:
+    try:
+        playlists.reorder(db, playlist, body.item_ids)
+    except playlists.PlaylistError as error:
+        raise HTTPException(409, str(error)) from error
 
 
 # --- Archivos del almacenamiento local (con R2 estas rutas no se usan) ---
