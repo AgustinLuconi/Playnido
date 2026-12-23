@@ -9,6 +9,9 @@ import {
   type ReactNode,
 } from 'react'
 import { api, type MediaItem } from '../lib/api.ts'
+import { VideoStage } from './VideoStage.tsx'
+import { remembersPosition, startPosition } from './resume.ts'
+import { AUTO, MediaSource, type Quality } from './source.ts'
 
 interface Player {
   current: MediaItem | null
@@ -20,17 +23,27 @@ interface Player {
   error: string | null
   hasPrevious: boolean
   hasNext: boolean
+  /** En un video, si se escucha sin la imagen. */
+  audioOnly: boolean
+  /** Si el video se puede pasar a solo audio. */
+  canAudioOnly: boolean
+  expanded: boolean
+  qualities: Quality[]
+  quality: number
   play: (item: MediaItem) => void
   toggle: () => void
   next: () => void
   previous: () => void
   seek: (seconds: number) => void
   setVolume: (volume: number) => void
+  setAudioOnly: (audioOnly: boolean) => void
+  setExpanded: (expanded: boolean) => void
+  setQuality: (level: number) => void
 }
 
 const PlayerContext = createContext<Player | null>(null)
 
-// eslint-disable-next-line react/only-export-components
+// oxlint-disable-next-line react/only-export-components
 export function usePlayer(): Player {
   const player = useContext(PlayerContext)
   if (!player) throw new Error('Falta PlayerProvider')
@@ -38,17 +51,26 @@ export function usePlayer(): Player {
 }
 
 const VOLUME_KEY = 'volumen'
+const SAVE_EVERY_MS = 10_000
 
 function savedVolume(): number {
   const value = Number(localStorage.getItem(VOLUME_KEY) ?? 1)
   return value >= 0 && value <= 1 ? value : 1
 }
 
-/** Reproduce la lista `items` en orden. Hay un solo <audio> para toda la app. */
+/**
+ * Reproduce la biblioteca. Hay un solo elemento <video> para toda la app: también suena la música
+ * ahí, y nunca se mueve de lugar en la página porque eso cortaría la reproducción.
+ */
 export function PlayerProvider({ items, children }: { items: MediaItem[]; children: ReactNode }) {
-  const audioRef = useRef<HTMLAudioElement>(null)
+  const mediaRef = useRef<HTMLVideoElement>(null)
+  const sourceRef = useRef<MediaSource>(null)
   const requestRef = useRef(0)
   const retriedRef = useRef(false)
+  const failRef = useRef<() => void>(() => undefined)
+  // Lo que se guardó en esta visita es más nuevo que lo que vino con la lista.
+  const positionsRef = useRef(new Map<string, number>())
+  const lastSaveRef = useRef(0)
   const [currentId, setCurrentId] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -56,91 +78,176 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(savedVolume)
   const [error, setError] = useState<string | null>(null)
+  const [audioOnly, setAudioOnlyState] = useState(false)
+  const [canAudioOnly, setCanAudioOnly] = useState(false)
+  const [expanded, setExpanded] = useState(false)
+  const [qualities, setQualities] = useState<Quality[]>([])
+  const [quality, setQualityState] = useState(AUTO)
 
-  const ready = useMemo(() => items.filter((item) => item.status === 'ready'), [items])
-  const index = ready.findIndex((item) => item.id === currentId)
-  const current = ready[index] ?? null
-  const nextItem = index >= 0 ? ready[index + 1] : undefined
-  const previousItem = index > 0 ? ready[index - 1] : undefined
+  const current = useMemo(
+    () => items.find((item) => item.id === currentId && item.status === 'ready') ?? null,
+    [items, currentId],
+  )
+  // Después de un tema viene otro tema, y después de un video, otro video.
+  const queue = useMemo(
+    () => items.filter((item) => item.status === 'ready' && item.kind === current?.kind),
+    [items, current?.kind],
+  )
+  const index = current ? queue.indexOf(current) : -1
+  const nextItem = index >= 0 ? queue[index + 1] : undefined
+  const previousItem = index > 0 ? queue[index - 1] : undefined
 
-  const load = useCallback(async (id: string, from = 0) => {
-    const audio = audioRef.current
-    if (!audio) return
+  const savePosition = useCallback(() => {
+    const seconds = mediaRef.current?.currentTime ?? 0
+    // Mientras carga, currentTime vale 0 y pisaría lo guardado.
+    if (!current || !remembersPosition(current) || (mediaRef.current?.readyState ?? 0) < 1) return
+    lastSaveRef.current = Date.now()
+    if (positionsRef.current.get(current.id) === seconds) return
+    positionsRef.current.set(current.id, seconds)
+    void api.savePosition(current.id, seconds)
+  }, [current])
+
+  const load = useCallback(async (item: MediaItem, from: number, withoutImage: boolean) => {
+    const media = mediaRef.current
+    if (!media) return
+    sourceRef.current ??= new MediaSource(media, setQualities, () => failRef.current())
+    const source = sourceRef.current
     const request = ++requestRef.current
-    audio.pause()
-    setCurrentId(id)
+    const isCurrent = () => request === requestRef.current
+    media.pause()
+    setCurrentId(item.id)
     setTime(from)
     setError(null)
     setLoading(true)
+    setQualityState(AUTO)
+    lastSaveRef.current = Date.now()
     try {
-      const { url } = await api.play(id)
-      if (request !== requestRef.current) return // Mientras tanto se eligió otro tema.
-      audio.src = url
-      audio.currentTime = from
-      await audio.play()
+      const { type, url, audio_url } = await api.play(item.id)
+      if (!isCurrent()) return // Mientras tanto se eligió otra cosa.
+      setCanAudioOnly(item.kind === 'video' && Boolean(audio_url))
+      await source.load(type, withoutImage && audio_url ? audio_url : url, from, isCurrent)
+      if (!isCurrent()) return
+      await media.play()
     } catch (reason) {
-      if (request !== requestRef.current) return
+      if (!isCurrent()) return
       if (reason instanceof DOMException && reason.name === 'AbortError') return
       setError(
         reason instanceof DOMException && reason.name === 'NotAllowedError'
           ? 'Tocá reproducir para empezar.'
-          : 'No pudimos reproducir este tema. Probá de nuevo.',
+          : 'No pudimos reproducirlo. Probá de nuevo.',
       )
     } finally {
-      if (request === requestRef.current) setLoading(false)
+      if (isCurrent()) setLoading(false)
     }
   }, [])
 
+  const start = useCallback(
+    (item: MediaItem) => {
+      savePosition()
+      retriedRef.current = false
+      const saved = positionsRef.current.get(item.id) ?? item.position_seconds
+      void load(item, startPosition(item, saved), audioOnly)
+    },
+    [load, savePosition, audioOnly],
+  )
+
   const play = useCallback(
     (item: MediaItem) => {
-      retriedRef.current = false
-      void load(item.id)
+      start(item)
+      setExpanded(item.kind === 'video' && !audioOnly)
     },
-    [load],
+    [start, audioOnly],
+  )
+
+  const setAudioOnly = useCallback(
+    (value: boolean) => {
+      setAudioOnlyState(value)
+      if (!current) return
+      retriedRef.current = false
+      setExpanded(!value)
+      void load(current, mediaRef.current?.currentTime ?? 0, value)
+    },
+    [current, load],
   )
 
   const toggle = useCallback(() => {
-    const audio = audioRef.current
-    if (!audio || !currentId) return
-    if (!audio.paused) audio.pause()
-    else if (audio.src && !audio.error) void audio.play().catch(() => undefined)
-    else void load(currentId, audio.currentTime || 0)
-  }, [currentId, load])
+    const media = mediaRef.current
+    if (!media || !current) return
+    if (!media.paused) media.pause()
+    else if (media.currentSrc && !media.error && !error) {
+      void media.play().catch(() => undefined)
+    } else void load(current, time, audioOnly)
+  }, [current, load, time, audioOnly, error])
 
   const seek = useCallback((seconds: number) => {
-    const audio = audioRef.current
-    if (!audio) return
-    audio.currentTime = seconds
+    const media = mediaRef.current
+    if (!media) return
+    media.currentTime = seconds
     setTime(seconds)
   }, [])
 
   const next = useCallback(() => {
-    if (nextItem) play(nextItem)
-  }, [nextItem, play])
+    if (nextItem) start(nextItem)
+  }, [nextItem, start])
 
   const previous = useCallback(() => {
-    // Como en cualquier reproductor: primero vuelve al principio del tema.
-    if ((audioRef.current?.currentTime ?? 0) > 3 || !previousItem) seek(0)
-    else play(previousItem)
-  }, [previousItem, play, seek])
+    // Como en cualquier reproductor: primero vuelve al principio.
+    if ((mediaRef.current?.currentTime ?? 0) > 3 || !previousItem) seek(0)
+    else start(previousItem)
+  }, [previousItem, start, seek])
 
   const setVolume = useCallback((value: number) => {
     setVolumeState(value)
     localStorage.setItem(VOLUME_KEY, String(value))
   }, [])
 
+  const setQuality = useCallback((level: number) => {
+    setQualityState(level)
+    sourceRef.current?.setQuality(level)
+  }, [])
+
+  const onFail = () => {
+    if (!current) return
+    // El enlace firmado vence: se pide otro una vez y sigue desde donde estaba.
+    if (!retriedRef.current) {
+      retriedRef.current = true
+      void load(current, mediaRef.current?.currentTime || time, audioOnly)
+    } else {
+      mediaRef.current?.pause()
+      setError('No pudimos reproducirlo. Probá de nuevo.')
+    }
+  }
   useEffect(() => {
-    if (audioRef.current) audioRef.current.volume = volume
+    failRef.current = onFail
+  })
+
+  useEffect(() => {
+    if (mediaRef.current) mediaRef.current.volume = volume
   }, [volume])
 
-  // Si borran el tema que suena, se detiene.
+  // Si borran lo que suena, o se sale de la cuenta, se detiene.
   useEffect(() => {
     if (currentId && !current) {
       requestRef.current++
-      audioRef.current?.pause()
-      audioRef.current?.removeAttribute('src')
+      mediaRef.current?.pause()
+      sourceRef.current?.unload()
     }
   }, [currentId, current])
+  useEffect(
+    () => () => {
+      requestRef.current++
+      sourceRef.current?.unload()
+      sourceRef.current = null
+    },
+    [],
+  )
+
+  // Al cambiar de app o cerrar la pestaña se guarda dónde quedó.
+  useEffect(() => {
+    const onHide = () => document.visibilityState === 'hidden' && savePosition()
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [savePosition])
 
   // Controles de la notificación y de la pantalla bloqueada, donde el navegador los tiene.
   const title = current?.title
@@ -179,16 +286,6 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     }
   }, [toggle, previous, next, nextItem, seek])
 
-  const onError = () => {
-    const audio = audioRef.current
-    if (!audio?.src || !currentId) return
-    // El enlace firmado vence: se pide otro una vez y sigue desde donde estaba.
-    if (!retriedRef.current) {
-      retriedRef.current = true
-      void load(currentId, audio.currentTime || time)
-    } else setError('No pudimos reproducir este tema. Probá de nuevo.')
-  }
-
   const value: Player = {
     current,
     playing,
@@ -199,35 +296,61 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     error,
     hasPrevious: index >= 0,
     hasNext: Boolean(nextItem),
+    audioOnly,
+    canAudioOnly,
+    expanded,
+    qualities,
+    quality,
     play,
     toggle,
     next,
     previous,
     seek,
     setVolume,
+    setAudioOnly,
+    setExpanded,
+    setQuality,
   }
 
   return (
     <PlayerContext value={value}>
       {children}
-      {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
-      <audio
-        ref={audioRef}
-        preload="auto"
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-        onPlaying={() => {
-          setError(null)
-          retriedRef.current = false
-        }}
-        onTimeUpdate={(event) => setTime(event.currentTarget.currentTime)}
-        onDurationChange={(event) => {
-          const value = event.currentTarget.duration
-          setDuration(Number.isFinite(value) ? value : 0)
-        }}
-        onEnded={next}
-        onError={onError}
-      />
+      <VideoStage visible={current?.kind === 'video' && !(audioOnly && canAudioOnly)}>
+        {/* oxlint-disable-next-line jsx-a11y/media-has-caption */}
+        <video
+          ref={mediaRef}
+          playsInline
+          preload="auto"
+          className="h-full w-full object-contain"
+          onClick={() => (expanded ? toggle() : setExpanded(true))}
+          onPlay={() => setPlaying(true)}
+          onPause={() => {
+            setPlaying(false)
+            savePosition()
+          }}
+          onPlaying={() => {
+            setError(null)
+            setLoading(false)
+          }}
+          onWaiting={() => setLoading(true)}
+          onTimeUpdate={(event) => {
+            const media = event.currentTarget
+            if (media.readyState < 1) return
+            setTime(media.currentTime)
+            if (!media.paused && Date.now() - lastSaveRef.current > SAVE_EVERY_MS) {
+              retriedRef.current = false // Ya anduvo un rato: si vuelve a fallar, reintenta.
+              savePosition()
+              lastSaveRef.current = Date.now()
+            }
+          }}
+          onDurationChange={(event) => {
+            const seconds = event.currentTarget.duration
+            setDuration(Number.isFinite(seconds) ? seconds : 0)
+          }}
+          onEnded={next}
+          onError={(event) => event.currentTarget.src && onFail()}
+        />
+      </VideoStage>
     </PlayerContext>
   )
 }

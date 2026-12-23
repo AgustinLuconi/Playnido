@@ -68,6 +68,9 @@ class License(enum.StrEnum):
 
 class RenditionKind(enum.StrEnum):
     AUDIO = "audio"
+    # Video en partes (HLS): una pista de imagen por calidad y una de sonido.
+    HLS_VIDEO = "hls_video"
+    HLS_AUDIO = "hls_audio"
 
 
 class JobStatus(enum.StrEnum):
@@ -153,6 +156,8 @@ class MediaItem(Base):
     album: Mapped[str | None] = mapped_column(String(200))
     duration_seconds: Mapped[float | None]
     error: Mapped[str | None] = mapped_column(Text)
+    # Avance de la conversión, de 0 a 100.
+    progress: Mapped[int] = mapped_column(default=0, server_default="0")
 
     license: Mapped[License | None] = mapped_column(_enum(License, "media_license"))
     license_author: Mapped[str | None] = mapped_column(String(200))
@@ -170,7 +175,7 @@ class MediaItem(Base):
 
 
 class Rendition(Base):
-    """Una versión lista para reproducir. En la etapa 2 se suman las de video."""
+    """Una versión lista para reproducir."""
 
     __tablename__ = "renditions"
 
@@ -182,6 +187,30 @@ class Rendition(Base):
     key: Mapped[str] = mapped_column(String(300))
     content_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
+    # Solo para HLS. "name" es la calidad ("720") o "audio".
+    name: Mapped[str | None] = mapped_column(String(20))
+    width: Mapped[int | None]
+    height: Mapped[int | None]
+    bandwidth: Mapped[int | None]
+    # Lista de partes que escribe FFmpeg, con FILE_MARK donde va el enlace firmado.
+    playlist: Mapped[str | None] = mapped_column(Text)
+
+
+class PlaybackPosition(Base):
+    """Dónde quedó cada persona en cada video. Es por persona para cuando haya contenido público."""
+
+    __tablename__ = "playback_positions"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    item_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("media_items.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    seconds: Mapped[float]
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
 
 
 class Job(Base):
@@ -199,5 +228,6 @@ class Job(Base):
     )
     attempts: Mapped[int] = mapped_column(default=0)
     run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Última señal de vida del proceso que lo está convirtiendo.
+    heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)

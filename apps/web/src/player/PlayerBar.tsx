@@ -1,4 +1,4 @@
-import { LoaderCircle, Pause, Play, SkipBack, SkipForward, Volume2 } from 'lucide-react'
+import { LoaderCircle, MonitorPlay, Pause, Play, SkipBack, SkipForward, Volume2 } from 'lucide-react'
 import type { CSSProperties } from 'react'
 import { Cover } from '../library/Cover.tsx'
 import { formatTime } from '../lib/format.ts'
@@ -12,6 +12,17 @@ export function PlayerBar() {
   const { current, duration, time } = player
   if (!current) return null
   const position = Math.min(time, duration)
+  const watch = (
+    <button
+      type="button"
+      className="btn-icon"
+      aria-label="Ver video"
+      title="Ver video"
+      onClick={() => player.setAudioOnly(false)}
+    >
+      <MonitorPlay className="size-5" />
+    </button>
+  )
 
   return (
     <section
@@ -23,7 +34,9 @@ export function PlayerBar() {
           <Cover item={current} className="size-12 shrink-0" />
           <div className="min-w-0">
             <p className="truncate leading-tight font-semibold">{current.title}</p>
-            {player.error ? (
+            {player.audioOnly && player.canAudioOnly && !player.error ? (
+              <p className="text-sm leading-tight text-soft">Solo audio</p>
+            ) : player.error ? (
               <p role="alert" className="text-sm leading-tight text-alert">
                 {player.error}
               </p>
@@ -36,6 +49,7 @@ export function PlayerBar() {
         </div>
 
         <div className="flex items-center justify-center md:gap-2">
+          {player.audioOnly && player.canAudioOnly && <span className="md:hidden">{watch}</span>}
           <button
             type="button"
             className="btn-icon"
@@ -70,7 +84,9 @@ export function PlayerBar() {
           </button>
         </div>
 
-        <label className="hidden items-center justify-end gap-2 text-soft md:flex">
+        <div className="hidden items-center justify-end gap-2 md:flex">
+          {player.audioOnly && player.canAudioOnly && watch}
+        <label className="flex items-center gap-2 text-soft">
           <Volume2 className="size-5" aria-hidden="true" />
           <span className="sr-only">Volumen</span>
           <input
@@ -84,6 +100,7 @@ export function PlayerBar() {
             onChange={(event) => player.setVolume(Number(event.target.value))}
           />
         </label>
+        </div>
 
         <div className="col-span-full flex items-center gap-3 text-sm text-soft tabular-nums">
           <span>{formatTime(position)}</span>

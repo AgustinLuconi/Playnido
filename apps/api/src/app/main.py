@@ -14,7 +14,8 @@ from starlette.middleware.base import RequestResponseEndpoint
 from app import accounts, library
 from app.config import Settings, get_settings
 from app.db import get_db
-from app.models import MediaItem, Role, User
+from app.hls import PLAYLIST_TYPE, master_playlist, media_playlist
+from app.models import MediaItem, RenditionKind, Role, User
 from app.schemas import (
     InviteOut,
     LibraryOut,
@@ -22,6 +23,7 @@ from app.schemas import (
     MediaOut,
     MediaPatch,
     PlayOut,
+    PositionIn,
     RegisterIn,
     UploadIn,
     UploadOut,
@@ -79,7 +81,7 @@ def admin_user(user: CurrentUser) -> User:
 def owned_item(item_id: uuid.UUID, db: Db, user: CurrentUser) -> MediaItem:
     item = library.get_owned(db, user, item_id)
     if item is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No encontramos ese tema.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No lo encontramos. Puede que ya no exista.")
     return item
 
 
@@ -98,14 +100,17 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
-def _media_out(item: MediaItem, storage: Storage) -> MediaOut:
+def _media_out(item: MediaItem, storage: Storage, position: float = 0) -> MediaOut:
     return MediaOut(
         id=item.id,
+        kind=item.kind,
         title=item.title,
         artist=item.artist,
         album=item.album,
         duration_seconds=item.duration_seconds,
         status=item.status,
+        progress=item.progress,
+        position_seconds=position,
         visibility=item.visibility,
         error=item.error,
         cover_url=storage.play_url(item.cover_key, "image/jpeg") if item.cover_key else None,
@@ -170,8 +175,12 @@ def create_invite(db: Db, config: Config, admin: Annotated[User, Depends(admin_u
 
 @app.get("/api/media")
 def list_media(db: Db, storage: Files, config: Config, user: CurrentUser) -> LibraryOut:
+    positions = library.positions(db, user)
     return LibraryOut(
-        items=[_media_out(item, storage) for item in library.list_items(db, user)],
+        items=[
+            _media_out(item, storage, positions.get(item.id, 0))
+            for item in library.list_items(db, user)
+        ],
         used_bytes=library.used_bytes(db, user.id),
         quota_bytes=config.user_quota_mb * library.MB,
     )
@@ -201,13 +210,36 @@ def finish_upload(item: OwnedItem, db: Db, storage: Files) -> MediaOut:
 
 @app.get("/api/media/{item_id}/play")
 def play(item: OwnedItem, storage: Files) -> PlayOut:
-    rendition = library.audio_rendition(item)
-    if rendition is None:
-        raise HTTPException(409, "Este tema todavía no está listo.")
-    return PlayOut(
-        url=storage.play_url(rendition.key, rendition.content_type),
-        content_type=rendition.content_type,
-    )
+    if files := library.renditions(item, RenditionKind.AUDIO):
+        return PlayOut(type="file", url=storage.play_url(files[0].key, files[0].content_type))
+    if library.renditions(item, RenditionKind.HLS_VIDEO):
+        folder = f"/api/media/{item.id}/hls"
+        has_audio = library.renditions(item, RenditionKind.HLS_AUDIO)
+        return PlayOut(
+            type="hls",
+            url=f"{folder}/master.m3u8",
+            audio_url=f"{folder}/audio.m3u8" if has_audio else None,
+        )
+    raise HTTPException(409, "Todavía no está listo.")
+
+
+@app.get("/api/media/{item_id}/hls/{name}.m3u8")
+def hls_playlist(name: str, item: OwnedItem, storage: Files) -> Response:
+    videos = library.renditions(item, RenditionKind.HLS_VIDEO)
+    audios = library.renditions(item, RenditionKind.HLS_AUDIO)
+    if name == "master" and videos:
+        content = master_playlist(videos, audios)
+    else:
+        found = next((r for r in videos + audios if r.name == name), None)
+        if found is None:
+            raise HTTPException(404)
+        content = media_playlist(found, storage.play_url(found.key, found.content_type))
+    return Response(content, media_type=PLAYLIST_TYPE)
+
+
+@app.put("/api/media/{item_id}/position", status_code=204)
+def save_position(body: PositionIn, item: OwnedItem, db: Db, user: CurrentUser) -> None:
+    library.save_position(db, user, item, body.seconds)
 
 
 @app.patch("/api/media/{item_id}")

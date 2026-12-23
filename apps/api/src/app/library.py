@@ -6,6 +6,7 @@ import uuid
 from pathlib import PurePosixPath
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
@@ -14,13 +15,14 @@ from app.models import (
     MediaItem,
     MediaKind,
     MediaStatus,
+    PlaybackPosition,
     Rendition,
     RenditionKind,
     User,
 )
 from app.storage import Storage, UploadTarget
 
-AUDIO_EXTENSIONS = {
+EXTENSIONS = {
     ".mp3": "audio/mpeg",
     ".m4a": "audio/mp4",
     ".aac": "audio/aac",
@@ -31,6 +33,12 @@ AUDIO_EXTENSIONS = {
     ".aif": "audio/aiff",
     ".aiff": "audio/aiff",
     ".weba": "audio/webm",
+    ".mp4": "video/mp4",
+    ".m4v": "video/mp4",
+    ".mov": "video/quicktime",
+    ".mkv": "video/x-matroska",
+    ".webm": "video/webm",
+    ".avi": "video/x-msvideo",
 }
 MB = 1024 * 1024
 
@@ -58,21 +66,26 @@ def start_upload(
     db: Session, storage: Storage, settings: Settings, owner: User, *, filename: str, size: int
 ) -> tuple[MediaItem, UploadTarget]:
     name = PurePosixPath(filename.replace("\\", "/")).name.replace("\x00", "")[:255]
-    content_type = AUDIO_EXTENSIONS.get(PurePosixPath(name).suffix.lower())
+    content_type = EXTENSIONS.get(PurePosixPath(name).suffix.lower())
     if content_type is None:
-        raise LibraryError("Ese formato no se puede subir. Probá con MP3, M4A, FLAC, OGG o WAV.")
-    if size > settings.max_upload_mb * MB:
-        raise LibraryError(f"El archivo supera los {settings.max_upload_mb} MB.")
+        raise LibraryError(
+            "Ese formato no se puede subir. Probá con MP3, M4A, FLAC, OGG o WAV, "
+            "o con un video MP4, MOV, MKV o WEBM."
+        )
+    kind = MediaKind.VIDEO if content_type.startswith("video/") else MediaKind.AUDIO
+    limit = settings.max_video_mb if kind == MediaKind.VIDEO else settings.max_audio_mb
+    if size > limit * MB:
+        raise LibraryError(f"El archivo supera los {limit} MB.")
     # Bloquea al usuario para que dos subidas a la vez no pasen juntas el límite de espacio.
     db.execute(select(User.id).where(User.id == owner.id).with_for_update())
     if used_bytes(db, owner.id) + size > settings.user_quota_mb * MB:
-        raise LibraryError("No te queda espacio. Borrá algún tema para subir otro.")
+        raise LibraryError("No te queda espacio. Borrá algo para poder subir más.")
 
     item_id = uuid.uuid4()
     item = MediaItem(
         id=item_id,
         owner_id=owner.id,
-        kind=MediaKind.AUDIO,
+        kind=kind,
         title=PurePosixPath(name).stem[:200] or "Sin título",
         source_name=name,
         source_type=content_type,
@@ -116,10 +129,33 @@ def get_owned(db: Session, owner: User, item_id: uuid.UUID) -> MediaItem | None:
     )
 
 
-def audio_rendition(item: MediaItem) -> Rendition | None:
+def renditions(item: MediaItem, kind: RenditionKind) -> list[Rendition]:
+    """Las versiones de ese tipo, de mayor a menor calidad. Vacío si todavía no está listo."""
     if item.status != MediaStatus.READY:
-        return None
-    return next((r for r in item.renditions if r.kind == RenditionKind.AUDIO), None)
+        return []
+    found = [r for r in item.renditions if r.kind == kind]
+    return sorted(found, key=lambda r: r.bandwidth or 0, reverse=True)
+
+
+def positions(db: Session, user: User) -> dict[uuid.UUID, float]:
+    rows = db.execute(
+        select(PlaybackPosition.item_id, PlaybackPosition.seconds).where(
+            PlaybackPosition.user_id == user.id
+        )
+    )
+    return {item_id: seconds for item_id, seconds in rows}
+
+
+def save_position(db: Session, user: User, item: MediaItem, seconds: float) -> None:
+    db.execute(
+        insert(PlaybackPosition)
+        .values(user_id=user.id, item_id=item.id, seconds=seconds)
+        .on_conflict_do_update(
+            index_elements=["user_id", "item_id"],
+            set_={"seconds": seconds, "updated_at": func.now()},
+        )
+    )
+    db.commit()
 
 
 def delete_item(db: Session, storage: Storage, item: MediaItem) -> None:

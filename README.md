@@ -21,8 +21,8 @@ Para escuchar desde el celular en la misma red, cambiá `127.0.0.1:8080:80` por 
 
 1. La web pide permiso para subir y manda el archivo directo al almacenamiento, con un enlace firmado que vence.
 2. La API lo anota en una cola dentro de PostgreSQL.
-3. El proceso `media worker` lo convierte con FFmpeg. MP3 y AAC quedan con su calidad original; lo demás pasa a AAC de 256 kbps. Después borra el original.
-4. Al reproducir, la API revisa que el tema sea tuyo y devuelve otro enlace firmado.
+3. El proceso `media worker` lo convierte con FFmpeg. La música en MP3 o AAC queda con su calidad original y lo demás pasa a AAC de 256 kbps. Los videos quedan en 720p y 480p, con el sonido aparte, en HLS. Después borra el original.
+4. Al reproducir, la API revisa que sea tuyo y devuelve otro enlace firmado. En los videos el navegador elige la calidad según la conexión, y en solo audio baja nada más que el sonido.
 
 | Carpeta | Qué hay |
 | --- | --- |
@@ -54,12 +54,28 @@ cd apps/api && uv run pytest            # necesita una base "media_test"; la cre
 cd apps/web && npm test
 ```
 
+## Usar Cloudflare R2
+
+Las variables están en `.env.example`. El bucket queda privado, y en su configuración de CORS hay que permitir la dirección de la web, porque el navegador sube y lee directo:
+
+```json
+[
+  {
+    "AllowedOrigins": ["https://tu-web"],
+    "AllowedMethods": ["GET", "PUT"],
+    "AllowedHeaders": ["content-type", "range"],
+    "ExposeHeaders": ["content-range", "content-length"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
 El nombre de la app está en `apps/web/src/brand.ts`.
 
 ## Etapas
 
 - [x] 1. Cuentas con invitación, subir música y escucharla
-- [ ] 2. Video, calidades y pasar a solo audio
+- [x] 2. Video, calidades y pasar a solo audio
 - [ ] 3. Listas, cola, favoritos, historial y búsqueda
 - [ ] 4. App Android: pantalla bloqueada, descargas y video flotante
 - [ ] 5. Publicar, canales, reclamos, moderación y catálogo libre

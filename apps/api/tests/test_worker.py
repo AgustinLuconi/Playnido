@@ -34,7 +34,7 @@ def test_a_job_from_a_dead_worker_is_taken_again(
 ) -> None:
     assert claim_job(db, settings) is not None
     assert claim_job(db, settings) is None
-    db.execute(update(Job).values(started_at=datetime.now(UTC) - timedelta(days=1)))
+    db.execute(update(Job).values(heartbeat_at=datetime.now(UTC) - timedelta(days=1)))
     db.commit()
     assert run_once(session_factory(), storage, settings) is True
     assert db.scalars(select(Job.status)).one() == JobStatus.DONE

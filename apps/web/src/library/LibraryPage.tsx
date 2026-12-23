@@ -2,17 +2,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { LogOut, Pencil, Upload as UploadIcon, UserPlus, X } from 'lucide-react'
 import { useRef, useState, type DragEvent } from 'react'
 import { BRAND } from '../brand.ts'
-import { api, type MediaItem, type User } from '../lib/api.ts'
+import { api, type MediaItem, type MediaKind, type User } from '../lib/api.ts'
 import { formatSize, formatTime } from '../lib/format.ts'
 import { PlayerBar } from '../player/PlayerBar.tsx'
 import { PlayerProvider, usePlayer } from '../player/PlayerContext.tsx'
 import { Cover } from './Cover.tsx'
 import { EditDialog } from './EditDialog.tsx'
+import { VideoGrid } from './VideoGrid.tsx'
 import { InviteDialog } from './InviteDialog.tsx'
 import { useUploads, type Upload } from './useUploads.ts'
 
-const ACCEPT = 'audio/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.aif,.aiff'
+const ACCEPT =
+  'audio/*,video/*,.mp3,.m4a,.aac,.flac,.ogg,.opus,.wav,.aif,.aiff,.mp4,.m4v,.mov,.mkv,.webm,.avi'
+const VIDEO_NAME = /\.(mp4|m4v|mov|mkv|webm|avi)$/i
 const NO_ITEMS: MediaItem[] = []
+const TABS: { kind: MediaKind; label: string }[] = [
+  { kind: 'audio', label: 'Música' },
+  { kind: 'video', label: 'Videos' },
+]
 
 export function LibraryPage({ user }: { user: User }) {
   const queryClient = useQueryClient()
@@ -35,9 +42,19 @@ export function LibraryPage({ user }: { user: User }) {
   const [dragging, setDragging] = useState(false)
   const [editing, setEditing] = useState<MediaItem | null>(null)
   const [inviting, setInviting] = useState(false)
+  const [tab, setTab] = useState<MediaKind>('audio')
 
   const items = library.data?.items ?? NO_ITEMS
-  const empty = library.isSuccess && items.length === 0 && uploads.length === 0
+  const shown = items.filter((item) => item.kind === tab)
+  const empty = library.isSuccess && shown.length === 0 && uploads.length === 0
+
+  const upload = (files: File[]) => {
+    const last = files.at(-1)
+    if (!last) return
+    // Se muestra la sección donde va a aparecer lo que se sube.
+    setTab(VIDEO_NAME.test(last.name) ? 'video' : 'audio')
+    add(files)
+  }
 
   const drag = {
     onDragOver: (event: DragEvent) => {
@@ -51,14 +68,14 @@ export function LibraryPage({ user }: { user: User }) {
     onDrop: (event: DragEvent) => {
       event.preventDefault()
       setDragging(false)
-      add(event.dataTransfer.files)
+      upload(Array.from(event.dataTransfer.files))
     },
   }
 
   const pickButton = (
     <button type="button" className="btn-main" onClick={() => fileInput.current?.click()}>
       <UploadIcon className="size-5" aria-hidden="true" />
-      Subir música
+      Subir
     </button>
   )
 
@@ -87,11 +104,23 @@ export function LibraryPage({ user }: { user: User }) {
         <main className="mx-auto max-w-5xl px-4 pt-8">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div>
-              <h1 className="text-4xl leading-none font-bold tracking-tight md:text-5xl">Tu música</h1>
+              <h1 className="sr-only">Tu biblioteca</h1>
+              <div role="group" aria-label="Sección" className="flex gap-5">
+                {TABS.map(({ kind, label }) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    aria-pressed={tab === kind}
+                    onClick={() => setTab(kind)}
+                    className={`text-4xl leading-none font-bold tracking-tight md:text-5xl ${tab === kind ? '' : 'text-soft/60 hover:text-soft'}`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               {library.data && (
                 <p className="mt-2 text-soft">
-                  {items.length === 1 ? '1 tema' : `${items.length} temas`}, usás{' '}
-                  {formatSize(library.data.used_bytes)} de {formatSize(library.data.quota_bytes)}
+                  Usás {formatSize(library.data.used_bytes)} de {formatSize(library.data.quota_bytes)}
                 </p>
               )}
             </div>
@@ -105,7 +134,7 @@ export function LibraryPage({ user }: { user: User }) {
             hidden
             data-testid="archivos"
             onChange={(event) => {
-              add(Array.from(event.target.files ?? []))
+              upload(Array.from(event.target.files ?? []))
               event.target.value = ''
             }}
           />
@@ -121,10 +150,12 @@ export function LibraryPage({ user }: { user: User }) {
 
           {empty && (
             <div className="mt-10 flex flex-col items-start gap-5 rounded-3xl border-2 border-dashed border-soft px-6 py-12 md:px-12">
-              <p className="max-w-[36ch] text-2xl font-semibold">Todavía no hay nada en tu biblioteca.</p>
+              <p className="max-w-[36ch] text-2xl font-semibold">
+                {tab === 'audio' ? 'Todavía no subiste música.' : 'Todavía no subiste videos.'}
+              </p>
               <p className="max-w-[48ch] text-soft">
-                Subí archivos MP3, M4A, FLAC, OGG o WAV que sean tuyos. Quedan privados: solo los
-                escuchás vos.
+                Subí archivos {tab === 'audio' ? 'MP3, M4A, FLAC, OGG o WAV' : 'MP4, MOV, MKV o WEBM'}{' '}
+                que sean tuyos. Quedan privados: solo los ves vos.
               </p>
               {pickButton}
             </div>
@@ -134,10 +165,12 @@ export function LibraryPage({ user }: { user: User }) {
             {uploads.map((upload) => (
               <UploadRow key={upload.id} upload={upload} onDismiss={() => dismiss(upload.id)} />
             ))}
-            {items.map((item) => (
-              <Track key={item.id} item={item} onEdit={() => setEditing(item)} />
-            ))}
+            {tab === 'audio' &&
+              shown.map((item) => (
+                <Track key={item.id} item={item} onEdit={() => setEditing(item)} />
+              ))}
           </ul>
+          {tab === 'video' && <VideoGrid items={shown} onEdit={setEditing} />}
         </main>
       </div>
 

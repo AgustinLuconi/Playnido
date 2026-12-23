@@ -9,17 +9,26 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.accounts import purge_expired
 from app.config import Settings
-from app.converter import ConversionError, convert_audio, extract_cover, probe
+from app.converter import (
+    ConversionError,
+    HlsTrack,
+    SourceInfo,
+    convert_audio,
+    convert_video,
+    extract_cover,
+    probe,
+)
 from app.library import delete_item
 from app.models import (
     Job,
     JobStatus,
     MediaItem,
+    MediaKind,
     MediaStatus,
     Rendition,
     RenditionKind,
@@ -34,14 +43,14 @@ GENERIC_ERROR = "No pudimos convertir el archivo. Probá subirlo de nuevo."
 def claim_job(db: Session, settings: Settings) -> tuple[uuid.UUID, uuid.UUID, int] | None:
     """Toma el próximo trabajo. SKIP LOCKED deja correr varios procesos sin pisarse."""
     now = datetime.now(UTC)
-    # Un trabajo que quedó corriendo mucho más que el límite es de un proceso que se cortó.
-    stale = now - timedelta(seconds=settings.convert_timeout_seconds * 4)
+    # Un trabajo sin señales de vida es de un proceso que se cortó.
+    stale = now - timedelta(minutes=settings.job_stale_minutes)
     job = db.scalar(
         select(Job)
         .where(
             or_(
                 (Job.status == JobStatus.QUEUED) & (Job.run_after <= now),
-                (Job.status == JobStatus.RUNNING) & (Job.started_at < stale),
+                (Job.status == JobStatus.RUNNING) & (Job.heartbeat_at < stale),
             )
         )
         .order_by(Job.run_after)
@@ -52,14 +61,95 @@ def claim_job(db: Session, settings: Settings) -> tuple[uuid.UUID, uuid.UUID, in
         db.rollback()
         return None
     job.status = JobStatus.RUNNING
-    job.started_at = now
+    job.heartbeat_at = now
     job.attempts += 1
     db.commit()
     return job.id, job.item_id, job.attempts
 
 
+class CancelledError(Exception):
+    """Lo borraron, o lo retomó otro proceso, mientras se convertía."""
+
+
+class Reporter:
+    """Guarda el avance y la señal de vida cada pocos segundos, con su propia conexión."""
+
+    def __init__(self, sessions: sessionmaker[Session], job_id: uuid.UUID, attempt: int) -> None:
+        self._sessions = sessions
+        self._job_id = job_id
+        self._attempt = attempt
+        self._next = 0.0
+
+    def __call__(self, fraction: float) -> None:
+        if time.monotonic() < self._next:
+            return
+        self._next = time.monotonic() + 3
+        with self._sessions() as db:
+            item_id = db.scalar(
+                update(Job)
+                .where(Job.id == self._job_id, Job.attempts == self._attempt)
+                .values(heartbeat_at=datetime.now(UTC))
+                .returning(Job.item_id)
+            )
+            if item_id is None:
+                raise CancelledError
+            # 99 como mucho: falta guardar los archivos.
+            progress = min(99, int(fraction * 100))
+            db.execute(update(MediaItem).where(MediaItem.id == item_id).values(progress=progress))
+            db.commit()
+
+
+def _make_renditions(
+    storage: Storage,
+    settings: Settings,
+    item_id: uuid.UUID,
+    source: Path,
+    info: SourceInfo,
+    report: Reporter,
+) -> list[Rendition]:
+    folder = source.parent
+    if info.video_size is None:
+        audio = convert_audio(source, info, folder, settings)
+        made: list[tuple[RenditionKind, Path, str, HlsTrack | None]] = [
+            (RenditionKind.AUDIO, audio.path, audio.content_type, None)
+        ]
+    else:
+        made = [
+            (
+                RenditionKind.HLS_AUDIO if track.name == "audio" else RenditionKind.HLS_VIDEO,
+                track.path,
+                "audio/mp4" if track.name == "audio" else "video/mp4",
+                track,
+            )
+            for track in convert_video(source, info, folder, settings, report)
+        ]
+    result = []
+    for kind, path, content_type, track in made:
+        key = f"{item_id}/{path.name}"
+        storage.save(key, path, content_type)
+        result.append(
+            Rendition(
+                kind=kind,
+                key=key,
+                content_type=content_type,
+                size_bytes=path.stat().st_size,
+                name=track.name if track else None,
+                width=track.width if track else None,
+                height=track.height if track else None,
+                bandwidth=track.bandwidth if track else None,
+                playlist=track.playlist if track else None,
+            )
+        )
+    return result
+
+
 def _convert(
-    db: Session, storage: Storage, settings: Settings, job_id: uuid.UUID, item_id: uuid.UUID
+    db: Session,
+    storage: Storage,
+    settings: Settings,
+    job_id: uuid.UUID,
+    item_id: uuid.UUID,
+    report: Reporter,
 ) -> None:
     item = db.get(MediaItem, item_id)
     if item is None or item.source_key is None:
@@ -72,37 +162,33 @@ def _convert(
         source = folder / "original"
         storage.download(source_key, source)
         info = probe(source, settings)
-        audio = convert_audio(source, info, folder, settings)
-        cover = extract_cover(source, folder, settings) if info.has_cover else None
-
-        audio_key = f"{item_id}/{audio.name}"
+        is_video = info.video_size is not None
+        renditions = _make_renditions(storage, settings, item_id, source, info, report)
+        cover = None
+        if is_video or info.has_cover:
+            at = info.duration * 0.1 if is_video else 0
+            cover = extract_cover(source, folder, settings, at=at)
         cover_key = f"{item_id}/cover.jpg" if cover else None
-        storage.save(audio_key, audio.path, audio.content_type)
         if cover and cover_key:
             storage.save(cover_key, cover, "image/jpeg")
-        size = audio.path.stat().st_size
 
     item = db.scalar(select(MediaItem).where(MediaItem.id == item_id).with_for_update())
     if item is None:  # Lo borraron mientras se convertía.
         db.rollback()
-        storage.delete(audio_key, *([cover_key] if cover_key else []))
+        storage.delete(*(r.key for r in renditions), *([cover_key] if cover_key else []))
         return
     # Si el usuario ya cambió el título a mano, se respeta.
     if info.title and item.title == Path(source_name).stem[:200]:
         item.title = info.title
+    # Un .mp4 o .webm puede traer solo sonido.
+    item.kind = MediaKind.VIDEO if is_video else MediaKind.AUDIO
     item.artist = item.artist or info.artist
     item.album = item.album or info.album
     item.duration_seconds = info.duration
     item.cover_key = cover_key
-    item.renditions = [
-        Rendition(
-            kind=RenditionKind.AUDIO,
-            key=audio_key,
-            content_type=audio.content_type,
-            size_bytes=size,
-        )
-    ]
+    item.renditions = renditions
     item.status = MediaStatus.READY
+    item.progress = 100
     item.error = None
     item.source_key = None
     job = db.get_one(Job, job_id)
@@ -133,8 +219,10 @@ def run_once(sessions: sessionmaker[Session], storage: Storage, settings: Settin
             return False
         job_id, item_id, attempts = claimed
         try:
-            _convert(db, storage, settings, job_id, item_id)
+            _convert(db, storage, settings, job_id, item_id, Reporter(sessions, job_id, attempts))
             log.info("Convertido %s", item_id)
+        except CancelledError:
+            log.info("Se dejó de convertir %s", item_id)
         except ConversionError as error:
             _fail(db, job_id, str(error), str(error))
             log.warning("No se pudo convertir %s: %s", item_id, error)

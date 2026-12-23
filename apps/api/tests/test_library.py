@@ -60,9 +60,10 @@ def test_upload_convert_and_play(
     assert item["visibility"] == "private"
 
     play = ana.get(f"/api/media/{item_id}/play").json()
-    assert play["content_type"] == "audio/mp4"
+    assert play["type"] == "file"
     part = ana.get(play["url"], headers={"range": "bytes=0-99"})
     assert part.status_code == 206
+    assert part.headers["content-type"] == "audio/mp4"
     assert len(part.content) == 100
     # El original se borra: queda solo lo que se reproduce.
     assert [p.name for p in (storage.root / item_id).iterdir()] == ["audio.m4a"]
@@ -73,7 +74,8 @@ def test_mp3_is_not_compressed_again_and_keeps_its_cover(
 ) -> None:
     item_id = upload(ana, make_audio("con-tapa.mp3", cover=True))
     convert()
-    assert ana.get(f"/api/media/{item_id}/play").json()["content_type"] == "audio/mpeg"
+    url = ana.get(f"/api/media/{item_id}/play").json()["url"]
+    assert ana.get(url).headers["content-type"] == "audio/mpeg"
     cover = ana.get(only_item(ana)["cover_url"])
     assert cover.headers["content-type"] == "image/jpeg"
     assert cover.content.startswith(b"\xff\xd8")
@@ -164,7 +166,7 @@ def test_completing_twice_makes_one_job(
 
 
 def test_format_size_and_quota_limits(ana: TestClient, settings: Settings) -> None:
-    small = settings.model_copy(update={"max_upload_mb": 2, "user_quota_mb": 3})
+    small = settings.model_copy(update={"max_audio_mb": 2, "user_quota_mb": 3})
     app.dependency_overrides[get_settings] = lambda: small
     mb = 1024 * 1024
     ask = lambda name, size: ana.post("/api/media", json={"filename": name, "size": size})  # noqa: E731

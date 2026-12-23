@@ -1,22 +1,38 @@
 """Lee y convierte los archivos con FFmpeg.
 
 Los archivos los suben usuarios, así que FFmpeg solo puede abrir archivos locales y formatos
-de audio conocidos: una lista de reproducción disfrazada podría apuntar a otros archivos.
+conocidos: una lista de reproducción disfrazada podría apuntar a otros archivos.
 """
 
 from __future__ import annotations
 
 import json
+import logging
 import subprocess
+import tempfile
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from app.config import Settings
+from app.hls import with_file_mark
 
-INPUT_FORMATS = "mp3,mov,aac,flac,ogg,wav,aiff,matroska"
+log = logging.getLogger("app.converter")
+
+INPUT_FORMATS = "mp3,mov,aac,flac,ogg,wav,aiff,matroska,avi"
 # Estos ya se escuchan en cualquier navegador: se copian sin volver a comprimir.
 COPY_CODECS = {"mp3": ("audio.mp3", "audio/mpeg"), "aac": ("audio.m4a", "audio/mp4")}
+
+
+# Calidades de video por su lado más corto, así un video vertical también es "720".
+# Cada una: lado corto y tope de bits por segundo.
+QUALITIES = ((720, 2_500_000), (480, 1_000_000))
+SEGMENT_SECONDS = 4
+HLS_AUDIO_BITRATE = 160_000
+
+Progress = Callable[[float], None]
 
 
 class ConversionError(Exception):
@@ -24,13 +40,27 @@ class ConversionError(Exception):
 
 
 @dataclass(frozen=True)
-class AudioInfo:
-    codec: str
+class SourceInfo:
     duration: float
+    audio_codec: str | None
+    # Lado más corto del video; None si el archivo es solo audio.
+    video_size: int | None
     has_cover: bool
     title: str | None
     artist: str | None
     album: str | None
+
+
+@dataclass(frozen=True)
+class HlsTrack:
+    """Una pista HLS: un solo archivo más la lista que dice dónde empieza cada parte."""
+
+    name: str
+    path: Path
+    playlist: str
+    bandwidth: int
+    width: int | None = None
+    height: int | None = None
 
 
 @dataclass(frozen=True)
@@ -54,7 +84,7 @@ def _safe_input(source: Path) -> list[str]:
 def _run(command: list[str], settings: Settings) -> bytes:
     try:
         result = subprocess.run(
-            command, capture_output=True, timeout=settings.convert_timeout_seconds, check=False
+            command, capture_output=True, timeout=settings.audio_timeout_seconds, check=False
         )
     except subprocess.TimeoutExpired as error:
         raise ConversionError("La conversión tardó demasiado.") from error
@@ -63,40 +93,81 @@ def _run(command: list[str], settings: Settings) -> bytes:
     return result.stdout
 
 
+def _run_with_progress(
+    command: list[str], duration: float, on_progress: Progress, settings: Settings
+) -> None:
+    """Corre FFmpeg avisando el avance. Si `on_progress` falla, corta la conversión."""
+    with (
+        tempfile.TemporaryFile() as errors,
+        subprocess.Popen(
+            [*command, "-progress", "pipe:1", "-nostats"],
+            stdout=subprocess.PIPE,
+            stderr=errors,
+            text=True,
+        ) as process,
+    ):
+        timed_out = threading.Event()
+
+        def stop() -> None:
+            timed_out.set()
+            process.kill()
+
+        timer = threading.Timer(settings.video_timeout_seconds, stop)
+        timer.start()
+        try:
+            assert process.stdout is not None  # noqa: S101
+            for line in process.stdout:
+                name, _, value = line.strip().partition("=")
+                if name == "out_time_us" and value.isdigit():
+                    on_progress(min(1.0, int(value) / 1_000_000 / duration))
+            code = process.wait()
+        except BaseException:
+            process.kill()
+            raise
+        finally:
+            timer.cancel()
+        if timed_out.is_set():
+            raise ConversionError("La conversión tardó demasiado. Probá con un video más corto.")
+        if code != 0:
+            errors.seek(0)
+            log.warning("FFmpeg falló: %s", errors.read()[-2000:].decode(errors="replace"))
+            raise ConversionError("No pudimos leer el archivo. Puede estar dañado.")
+
+
 def _tag(tags: dict[str, Any], name: str) -> str | None:
     value = str(tags.get(name) or "").replace("\x00", "").strip()
     return value[:200] or None
 
 
-def probe(source: Path, settings: Settings) -> AudioInfo:
-    output = _run(
-        [
-            settings.ffprobe_path,
-            "-v",
-            "error",
-            "-show_format",
-            "-show_streams",
-            "-of",
-            "json",
-            *_safe_input(source),
-        ],
-        settings,
-    )
-    data = json.loads(output)
+def _probe_json(target: list[str], settings: Settings) -> dict[str, Any]:
+    command = [settings.ffprobe_path, "-v", "error", "-show_format", "-show_streams"]
+    data: dict[str, Any] = json.loads(_run([*command, "-of", "json", *target], settings))
+    return data
+
+
+def _is_cover(stream: dict[str, Any]) -> bool:
+    return bool(stream.get("disposition", {}).get("attached_pic"))
+
+
+def probe(source: Path, settings: Settings) -> SourceInfo:
+    data = _probe_json(_safe_input(source), settings)
     streams: list[dict[str, Any]] = data.get("streams", [])
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    if audio is None:
-        raise ConversionError("El archivo no tiene audio.")
-    duration = float(data["format"].get("duration") or audio.get("duration") or 0)
+    video = next((s for s in streams if s.get("codec_type") == "video" and not _is_cover(s)), None)
+    main = video or audio
+    if main is None:
+        raise ConversionError("El archivo no tiene audio ni video.")
+    duration = float(data["format"].get("duration") or main.get("duration") or 0)
     if duration <= 0:
         raise ConversionError("No pudimos leer la duración del archivo.")
     # Ogg guarda las etiquetas en la pista; el resto, en el archivo.
-    raw_tags = {**(audio.get("tags") or {}), **(data["format"].get("tags") or {})}
+    raw_tags = {**((audio or {}).get("tags") or {}), **(data["format"].get("tags") or {})}
     tags = {str(k).lower(): v for k, v in raw_tags.items()}
-    return AudioInfo(
-        codec=str(audio.get("codec_name")),
+    return SourceInfo(
         duration=duration,
-        has_cover=any(s.get("disposition", {}).get("attached_pic") for s in streams),
+        audio_codec=str(audio.get("codec_name")) if audio else None,
+        video_size=min(int(video["width"]), int(video["height"])) if video else None,
+        has_cover=any(_is_cover(s) for s in streams),
         title=_tag(tags, "title"),
         artist=_tag(tags, "artist"),
         album=_tag(tags, "album"),
@@ -104,10 +175,10 @@ def probe(source: Path, settings: Settings) -> AudioInfo:
 
 
 def convert_audio(
-    source: Path, info: AudioInfo, folder: Path, settings: Settings
+    source: Path, info: SourceInfo, folder: Path, settings: Settings
 ) -> ConvertedAudio:
-    if info.codec in COPY_CODECS:
-        name, content_type = COPY_CODECS[info.codec]
+    if info.audio_codec in COPY_CODECS:
+        name, content_type = COPY_CODECS[info.audio_codec]
         codec = ["-c:a", "copy"]
     else:
         name, content_type = "audio.m4a", "audio/mp4"
@@ -123,15 +194,80 @@ def convert_audio(
     return ConvertedAudio(target, name, content_type)
 
 
-def extract_cover(source: Path, folder: Path, settings: Settings) -> Path | None:
+def _qualities(size: int) -> list[tuple[int, int]]:
+    """Las calidades que no agrandan el video. Uno muy chico queda en su tamaño."""
+    fitting = [(side, rate) for side, rate in QUALITIES if side <= size]
+    return fitting or [(max(2, size // 2 * 2), QUALITIES[-1][1])]
+
+
+def convert_video(
+    source: Path, info: SourceInfo, folder: Path, settings: Settings, on_progress: Progress
+) -> list[HlsTrack]:
+    """Genera las calidades y el sonido por separado, leyendo el original una sola vez."""
+    assert info.video_size is not None  # noqa: S101
+    qualities = _qualities(info.video_size)
+    splits = "".join(f"[in{side}]" for side, _ in qualities)
+    filters = [f"[0:v:0]split={len(qualities)}{splits}"]
+    for side, _ in qualities:
+        scale = f"scale=w='if(gt(iw,ih),-2,{side})':h='if(gt(iw,ih),{side},-2)'"
+        filters.append(f"[in{side}]{scale},setsar=1,format=yuv420p[out{side}]")
+
+    hls = ["-f", "hls", "-hls_time", str(SEGMENT_SECONDS), "-hls_playlist_type", "vod"]
+    hls += ["-hls_segment_type", "fmp4", "-hls_flags", "single_file"]
+    command = [settings.ffmpeg_path, "-v", "error", "-nostdin", "-y", *_safe_input(source)]
+    command += ["-filter_complex", ";".join(filters)]
+    for side, rate in qualities:
+        command += ["-map", f"[out{side}]", "-map_metadata", "-1", "-map_chapters", "-1"]
+        command += ["-c:v", "libx264", "-preset", "veryfast", "-crf", "23"]
+        command += ["-maxrate", str(rate), "-bufsize", str(rate * 2), "-fpsmax", "30"]
+        command += ["-profile:v", "main", "-level:v", "4.0"]
+        # Todas las calidades cortan en el mismo punto: se puede cambiar sin saltos.
+        command += ["-force_key_frames", f"expr:gte(t,n_forced*{SEGMENT_SECONDS})"]
+        command += [*hls, "-hls_segment_filename", str(folder / f"{side}.mp4")]
+        command += [str(folder / f"{side}.m3u8")]
+    if info.audio_codec:
+        command += ["-map", "0:a:0", "-map_metadata", "-1", "-map_chapters", "-1"]
+        command += ["-c:a", "aac", "-b:a", str(HLS_AUDIO_BITRATE), "-ac", "2", "-ar", "48000"]
+        command += [*hls, "-hls_segment_filename", str(folder / "audio.mp4")]
+        command += [str(folder / "audio.m3u8")]
+    _run_with_progress(command, info.duration, on_progress, settings)
+
+    tracks = [_track(folder, str(side), rate, settings) for side, rate in qualities]
+    if info.audio_codec:
+        tracks.append(_track(folder, "audio", HLS_AUDIO_BITRATE, settings))
+    return tracks
+
+
+def _track(folder: Path, name: str, rate: int, settings: Settings) -> HlsTrack:
+    path = folder / f"{name}.mp4"
+    playlist = with_file_mark((folder / f"{name}.m3u8").read_text(), path.name)
+    stream = _probe_json([str(path)], settings)["streams"][0]
+    # Los topes son promedios: se deja un margen para los picos.
+    return HlsTrack(name, path, playlist, rate * 5 // 4, stream.get("width"), stream.get("height"))
+
+
+def extract_cover(source: Path, folder: Path, settings: Settings, *, at: float = 0) -> Path | None:
+    """La tapa incluida en el archivo o, si es un video, el cuadro del segundo `at`."""
     target = folder / "cover.jpg"
+    seek = ["-ss", str(at)] if at else []
     scale = "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease"
     try:
         _run(
-            [settings.ffmpeg_path, "-v", "error", "-nostdin", "-y", *_safe_input(source)]
-            + ["-map", "0:v:0", "-frames:v", "1", "-vf", scale, "-q:v", "3", str(target)],
+            [settings.ffmpeg_path, "-v", "error", "-nostdin", "-y", *seek]
+            + [
+                *_safe_input(source),
+                "-map",
+                "0:v:0",
+                "-frames:v",
+                "1",
+                "-vf",
+                scale,
+                "-q:v",
+                "3",
+                str(target),
+            ],
             settings,
         )
     except ConversionError:
-        return None  # Una tapa rota no tiene que frenar el tema.
+        return None  # Una tapa rota no tiene que frenar la conversión.
     return target if target.is_file() else None

@@ -19,7 +19,7 @@ function coverUrl(item: MediaItem): string | null {
 
 export function Cover({ item, className }: { item: MediaItem; className: string }) {
   const url = coverUrl(item)
-  if (url) return <img src={url} alt="" className={`${className} rounded-md object-cover`} />
+  if (url) return <img src={url} alt="" className={`${className} rounded-md object-cover`} loading="lazy" />
   return <Egg id={item.id} className={className} />
 }
 
