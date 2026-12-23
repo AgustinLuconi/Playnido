@@ -4,12 +4,10 @@
 /// ejecuta `correr.sh`, que mira los avisos "PEDIDO" en el registro.
 library;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:playnido/account.dart';
-import 'package:playnido/downloads.dart';
 import 'package:playnido/main.dart' as app;
 import 'package:playnido/ui/home_page.dart';
 
