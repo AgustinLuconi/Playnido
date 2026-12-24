@@ -12,22 +12,73 @@ import 'media_list.dart';
 import 'player_bar.dart';
 import 'theme.dart';
 
+enum _Show {
+  forYou('Para vos', 'Por ahora no hay nada nuevo para vos. Mirá todo en “Lo nuevo”.'),
+  latest('Lo nuevo', 'Todavía no hay nada publicado.'),
+  following('Siguiendo', 'Acá aparece lo nuevo de los canales que sigas.');
+
+  const _Show(this.label, this.empty);
+
+  final String label;
+  final String empty;
+}
+
 /// Lo que publicaron otras personas. Con [query] busca ahí.
-class ExploreSliver extends StatelessWidget {
+class ExploreSliver extends StatefulWidget {
   const ExploreSliver({super.key, required this.account, required this.query});
 
   final Account account;
   final String query;
 
   @override
-  Widget build(BuildContext context) => _PagesSliver(
-    key: ValueKey(query),
-    account: account,
-    // Espera a que se termine de escribir para no buscar con cada letra.
-    wait: query.isEmpty ? Duration.zero : const Duration(milliseconds: 350),
-    load: (before) => account.api.explore(query: query, before: before),
-    empty: query.isEmpty ? 'Todavía no hay nada publicado.' : 'No encontramos nada con “$query”.',
-  );
+  State<ExploreSliver> createState() => _ExploreSliverState();
+}
+
+class _ExploreSliverState extends State<ExploreSliver> {
+  var _show = _Show.forYou;
+
+  Future<MediaPage> _load(String? before) async {
+    final api = widget.account.api;
+    if (_show == _Show.forYou && widget.query.isEmpty) {
+      return (items: await api.recommendations(), next: null);
+    }
+    return api.explore(query: widget.query, following: _show == _Show.following, before: before);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final query = widget.query;
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Row(
+              spacing: 8,
+              children: [
+                for (final show in _Show.values)
+                  ChoiceChip(
+                    label: Text(show.label),
+                    showCheckmark: false,
+                    selected: _show == show,
+                    onSelected: (_) => setState(() => _show = show),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        _PagesSliver(
+          key: ValueKey((_show, query)),
+          account: widget.account,
+          // Espera a que se termine de escribir para no buscar con cada letra.
+          wait: query.isEmpty ? Duration.zero : const Duration(milliseconds: 350),
+          load: _load,
+          empty: query.isEmpty ? _show.empty : 'No encontramos nada con “$query”.',
+        ),
+      ],
+    );
+  }
 }
 
 /// Trae lo publicado de a partes: pide la que sigue al llegar al final.

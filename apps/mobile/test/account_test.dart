@@ -86,6 +86,20 @@ void main() {
   });
 
   group('descargas', () {
+    test('la letra se guarda con la descarga y se lee sin internet', () async {
+      server.items = [
+        {...song('a'), 'has_lyrics': true},
+      ];
+      await phone.account.library.refresh();
+      final item = phone.account.library['a']!;
+      await phone.account.downloads.add(item);
+      await settle();
+      server
+        ..lyrics = 'Otra'
+        ..online = false;
+      expect((await phone.account.lyrics.get(item)).last.text, 'Dos');
+    });
+
     test('un tema queda para escuchar sin internet', () async {
       final downloads = phone.account.downloads;
       await downloads.add(phone.account.library['a']!);
@@ -152,6 +166,26 @@ void main() {
   });
 
   group('reproductor', () {
+    test('al llegar a lo último sigue con cosas parecidas, salvo que se apague', () async {
+      final player = phone.account.player;
+      server.related = [song('b'), foreign('x')];
+      await player.playAll(phone.account.library.music);
+      await settle();
+      expect(server.sent('/related'), isEmpty); // Todavía falta para el final.
+      await player.playAt(2);
+      await settle();
+      expect(player.queue.upcoming.map((entry) => entry.id), ['x']);
+
+      player.setAutoplay(false);
+      server.related = [foreign('y')];
+      await player.next();
+      await settle();
+      expect(player.current!.id, 'x');
+      expect(player.hasNext, isFalse);
+      await reopen();
+      expect(phone.account.library.autoplay, isFalse);
+    });
+
     test('la sesión no sale hacia el almacenamiento', () async {
       final player = phone.account.player;
       await player.playAll(phone.account.library.videos);

@@ -55,7 +55,7 @@ export function LyricsPanel({ item, onClose }: { item: MediaItem; onClose: () =>
                 type="button"
                 aria-current={index === current || undefined}
                 onClick={() => player.seek(at)}
-                className={`block w-full py-2 text-left transition-colors ${index === current ? 'text-ink' : 'text-soft/60 hover:text-soft'}`}
+                className={`block w-full py-2 text-left transition-colors ${index === current ? 'text-ink' : 'text-soft/75 hover:text-soft'}`}
               >
                 {text || <span aria-label="Música">♪</span>}
               </button>

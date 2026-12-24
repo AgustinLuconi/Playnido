@@ -37,6 +37,9 @@ class Player extends ChangeNotifier {
   bool _ended = false;
   bool _hasAudio = false;
   int _request = 0;
+
+  /// El último lugar de la cola para el que ya se buscó con qué seguir.
+  int? _extended;
   String? error;
   List<int> qualities = [];
   int? quality;
@@ -193,7 +196,34 @@ class Player extends ChangeNotifier {
     _wanted = true;
     _retried = _counted = _hasAudio = false;
     _listened = Duration.zero;
+    unawaited(_extend());
     await _load(Duration(milliseconds: (startPosition(item) * 1000).round()));
+  }
+
+  /// Al llegar a lo último de la cola suma cosas parecidas, para que no se corte.
+  Future<void> _extend() async {
+    final last = _queue.current;
+    if (last == null || _queue.upcoming.isNotEmpty || last.key == _extended) return;
+    if (!_library.autoplay || _library.offline || _repeat != Repeat.off) return;
+    _extended = last.key;
+    final found = await _library.related(last.id);
+    // Mientras tanto pudo cambiar lo que suena o lo que sigue.
+    if (_queue.current != last || _queue.upcoming.isNotEmpty) return;
+    final queued = {for (final entry in _queue.entries) entry.id};
+    final added = [
+      for (final item in found)
+        if (item.isReady && !queued.contains(item.id)) item.id,
+    ];
+    if (added.isEmpty) return;
+    _queue = _queue.insert(added, next: false);
+    notifyListeners();
+  }
+
+  void setAutoplay(bool autoplay) {
+    _library.autoplay = autoplay;
+    if (!autoplay) return;
+    _extended = null;
+    unawaited(_extend());
   }
 
   Future<void> _load(Duration from) async {

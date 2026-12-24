@@ -9,6 +9,7 @@ import 'api.dart';
 import 'covers.dart';
 import 'files.dart';
 import 'hls.dart';
+import 'lyrics.dart';
 import 'models.dart';
 
 enum DownloadState { downloading, ready, failed }
@@ -113,12 +114,13 @@ class _Download {
 
 /// Lo descargado. Cada tema tiene su carpeta con un `info.json` y sus archivos.
 class Downloads extends ChangeNotifier {
-  Downloads(this._api, this._covers, this._transfer, this._folder);
+  Downloads(this._api, this._covers, this._lyrics, this._transfer, this._folder);
 
   static const _audioFile = 'tema';
 
   final Api _api;
   final Covers _covers;
+  final Lyrics _lyrics;
   final Transfer _transfer;
   final Directory _folder;
   final _items = <String, _Download>{};
@@ -191,6 +193,7 @@ class Downloads extends ChangeNotifier {
     try {
       final source = await _api.play(item.id);
       unawaited(_covers.get(item));
+      unawaited(_lyrics.keep(item));
       final urls = source.isHls
           ? await _prepareVideo(item.id, source)
           : {_audioFile: _api.resolve(source.url)};

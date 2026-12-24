@@ -8,6 +8,7 @@ import 'covers.dart';
 import 'downloads.dart';
 import 'files.dart';
 import 'library.dart';
+import 'lyrics.dart';
 import 'models.dart';
 import 'player/engine.dart';
 import 'player/player.dart';
@@ -71,9 +72,11 @@ class Account {
        api = api ?? Api(session.server, token: session.token, onExpired: onExpired) {
     library = Library(this.api, folder);
     covers = Covers(this.api, Directory('${folder.path}/tapas'));
+    lyrics = Lyrics(this.api, Directory('${folder.path}/letras'));
     downloads = Downloads(
       this.api,
       covers,
+      lyrics,
       transfer ?? BackgroundTransfer('${_folderOf(session)}/descargas'),
       Directory('${folder.path}/descargas'),
     );
@@ -93,6 +96,7 @@ class Account {
   final Api api;
   late final Library library;
   late final Covers covers;
+  late final Lyrics lyrics;
   late final Downloads downloads;
   late final Player player;
 

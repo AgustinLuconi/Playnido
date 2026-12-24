@@ -10,6 +10,7 @@ import '../player/player.dart';
 import '../player/queue.dart';
 import 'actions.dart';
 import 'cover.dart';
+import 'lyrics_view.dart';
 import 'player_bar.dart';
 import 'theme.dart';
 
@@ -37,6 +38,7 @@ class PlayerPage extends StatefulWidget {
 
 class _PlayerPageState extends State<PlayerPage> {
   Player get player => widget.account.player;
+  bool _lyrics = false;
 
   @override
   void initState() {
@@ -104,6 +106,14 @@ class _PlayerPageState extends State<PlayerPage> {
   );
 
   List<Widget> _tools(BuildContext context, Media item) => [
+    if (item.hasLyrics)
+      IconButton(
+        tooltip: _lyrics ? 'Cerrar la letra' : 'Letra',
+        isSelected: _lyrics,
+        icon: const Icon(Icons.lyrics_outlined),
+        selectedIcon: Icon(Icons.lyrics, color: context.palette.teal),
+        onPressed: () => setState(() => _lyrics = !_lyrics),
+      ),
     if (player.canAudioOnly)
       IconButton(
         tooltip: player.audioOnly ? 'Ver el video' : 'Solo audio',
@@ -140,7 +150,9 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   ];
 
-  Widget _picture(Media item) => player.showsVideo
+  Widget _picture(Media item) => _lyrics && item.hasLyrics
+      ? LyricsView(key: ValueKey(item.id), account: widget.account, item: item)
+      : player.showsVideo
       ? ColoredBox(color: Colors.black, child: player.view())
       : Padding(
           padding: const EdgeInsets.all(24),
@@ -396,7 +408,7 @@ class _QueueSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: account.player,
+    listenable: Listenable.merge([account.player, account.library]),
     builder: (context, _) {
       final player = account.player;
       final upcoming = player.queue.upcoming;
@@ -409,6 +421,11 @@ class _QueueSheet extends StatelessWidget {
               'Lo que sigue',
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
             ),
+          ),
+          SwitchListTile(
+            title: const Text('Al terminar, seguir con cosas parecidas'),
+            value: account.library.autoplay,
+            onChanged: player.setAutoplay,
           ),
           if (upcoming.isEmpty)
             Padding(

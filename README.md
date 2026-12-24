@@ -33,6 +33,12 @@ docker compose exec api media importar-catalogo
 
 La lista está en `apps/api/src/app/catalogo.json`. Al importar se lee la licencia y el autor de cada archivo en Commons: entra solo lo que es CC0, CC BY o CC BY-SA, con su crédito, y lo demás se saltea y se avisa.
 
+## Descubrir y letras
+
+- **Para vos:** ordena lo público según los artistas y canales que escuchaste, los que seguís, qué más escuchan quienes escuchan lo mismo y qué es nuevo. Son señales sumadas en una consulta de PostgreSQL (`apps/api/src/app/recommend.py`), sin servicios externos. De las demás personas se usa cuántas son, nunca quiénes.
+- **Seguir con parecidos:** al terminar la cola se agregan cosas del mismo artista, disco o canal. Se apaga desde la cola.
+- **Letras:** salen del archivo si ya las trae, o las carga quien lo subió como texto o `.lrc`. Con tiempos, acompañan a la música. No se buscan en otros sitios, porque las letras también tienen derechos.
+
 ## La app Android
 
 El instalador (APK) sale de cada corrida de GitHub Actions, en los archivos adjuntos de **App Android**. Sirve para casi cualquier teléfono desde Android 7, y Android pide permiso para instalarlo porque no viene de una tienda.
@@ -113,4 +119,4 @@ El nombre de la app está en `apps/web/src/brand.ts`, `apps/mobile/lib/brand.dar
 - [x] 3. Listas, cola, favoritos, historial y búsqueda
 - [x] 4. App Android: pantalla bloqueada, descargas y video flotante
 - [x] 5. Publicar, canales, reclamos, moderación y catálogo libre
-- [ ] 6. Recomendaciones y letras
+- [x] 6. Recomendaciones y letras
