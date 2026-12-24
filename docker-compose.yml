@@ -7,6 +7,11 @@ x-api: &api
   environment: &api-env
     APP_DATABASE_URL: postgresql+psycopg://media:media@db:5432/media
     APP_WEB_URL: http://localhost:8080
+    # La API solo recibe pedidos de "web", que le pasa la dirección real de cada persona.
+    FORWARDED_ALLOW_IPS: "*"
+    # Con APP_OPEN_REGISTRATION=true cualquiera puede crear una cuenta.
+    APP_OPEN_REGISTRATION: ${APP_OPEN_REGISTRATION:-false}
+    APP_CONTACT_EMAIL: ${APP_CONTACT_EMAIL:-}
   volumes:
     - archivos:/data
 

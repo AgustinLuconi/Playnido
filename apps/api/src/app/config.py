@@ -23,6 +23,11 @@ class Settings(BaseSettings):
     # Otros orígenes que pueden mandar cambios con la cookie de sesión.
     allowed_origins: list[str] = []
 
+    # Con esto apagado, solo se registra quien tiene una invitación.
+    open_registration: bool = False
+    # Adónde escribir por reclamos y privacidad. Aparece en los términos.
+    contact_email: str = ""
+
     session_days: int = 30
     invite_days: int = 7
     login_window_minutes: int = 15
@@ -44,6 +49,16 @@ class Settings(BaseSettings):
     max_video_mb: int = 1024
     # Espacio por usuario. 10 GB es lo que R2 da gratis en total.
     user_quota_mb: int = 2048
+    # Tope entre todas las cuentas, para no pasarse de lo gratis. 0 es sin tope.
+    total_storage_mb: int = 0
+    max_uploads_per_day: int = 50
+
+    # Con esta cantidad de reclamos aceptados, la cuenta no puede publicar más.
+    max_strikes: int = 3
+    # Por persona, o por dirección de internet si no tiene cuenta.
+    max_registrations_per_hour: int = 5
+    max_claims_per_hour: int = 5
+    max_reports_per_hour: int = 20
 
     ffmpeg_path: str = "ffmpeg"
     ffprobe_path: str = "ffprobe"

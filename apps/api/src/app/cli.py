@@ -2,17 +2,21 @@ from __future__ import annotations
 
 import argparse
 import getpass
+import json
 import logging
 import os
 import sys
+from pathlib import Path
 
 from email_validator import EmailNotValidError, validate_email
 
-from app import accounts, worker
+from app import accounts, catalog, worker
 from app.config import get_settings
 from app.db import session_factory
 from app.models import Role
 from app.storage import get_storage
+
+CATALOG = Path(__file__).with_name("catalogo.json")
 
 
 def main() -> int:
@@ -20,6 +24,10 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("worker", help="Convierte los archivos que se suben")
     commands.add_parser("invitar", help="Crea un enlace de invitación")
+    catalog_command = commands.add_parser(
+        "importar-catalogo", help="Trae música y videos libres de Wikimedia Commons"
+    )
+    catalog_command.add_argument("--archivo", type=Path, default=CATALOG)
     admin = commands.add_parser("crear-admin", help="Crea la primera cuenta")
     admin.add_argument("--email", required=True)
     admin.add_argument("--nombre", required=True)
@@ -43,6 +51,11 @@ def main() -> int:
             url, invite = accounts.create_invite(db, settings, None)
             print(url)
             print(f"Vence el {invite.expires_at:%d/%m/%Y}")
+            return 0
+        if args.command == "importar-catalogo":
+            entries = json.loads(args.archivo.read_text())
+            for line in catalog.import_catalog(db, get_storage(), settings, entries):
+                print(line, flush=True)
             return 0
         password = os.environ.get("APP_ADMIN_PASSWORD") or getpass.getpass("Contraseña: ")
         if len(password) < 10:

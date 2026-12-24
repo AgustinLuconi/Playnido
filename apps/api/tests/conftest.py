@@ -92,6 +92,7 @@ def sign_up(
                 "name": email.split("@")[0],
                 "email": email,
                 "password": PASSWORD,
+                "accepts_terms": True,
             },
         )
         assert response.status_code == 201, response.text
