@@ -7,12 +7,13 @@ import '../brand.dart';
 import '../library.dart';
 import '../models.dart';
 import 'actions.dart';
+import 'explore.dart';
 import 'lists_page.dart';
 import 'media_list.dart';
 import 'player_bar.dart';
 import 'theme.dart';
 
-enum _Tab { music, videos, lists }
+enum _Tab { music, videos, lists, explore }
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.account, required this.onLogout});
@@ -27,6 +28,9 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   final _query = TextEditingController();
   var _tab = _Tab.music;
+
+  /// Cambia al deslizar para actualizar, para que Explorar vuelva a pedir todo.
+  var _reloads = 0;
 
   Account get account => widget.account;
 
@@ -54,7 +58,10 @@ class _HomePageState extends State<HomePage> {
       child: ListenableBuilder(
         listenable: Listenable.merge([account.library, _query]),
         builder: (context, _) => RefreshIndicator(
-          onRefresh: account.library.refresh,
+          onRefresh: () async {
+            setState(() => _reloads++);
+            await account.library.refresh();
+          },
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
@@ -67,6 +74,9 @@ class _HomePageState extends State<HomePage> {
       ),
     ),
   );
+
+  // Al buscar en la biblioteca aparece todo junto, sin importar la sección.
+  bool _isActive(_Tab tab) => _tab == tab && (_query.text.isEmpty || tab == _Tab.explore);
 
   Widget _header(BuildContext context) {
     final palette = context.palette;
@@ -93,7 +103,9 @@ class _HomePageState extends State<HomePage> {
             controller: _query,
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
-              hintText: 'Buscar título, artista o álbum',
+              hintText: _tab == _Tab.explore
+                  ? 'Buscar en Explorar'
+                  : 'Buscar título, artista o álbum',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _query.text.isEmpty
                   ? null
@@ -111,16 +123,17 @@ class _HomePageState extends State<HomePage> {
           ),
           const SizedBox(height: 16),
           Wrap(
-            spacing: 18,
+            spacing: 14,
             children: [
               for (final (tab, label) in [
                 (_Tab.music, 'Música'),
                 (_Tab.videos, 'Videos'),
                 (_Tab.lists, 'Listas'),
+                (_Tab.explore, 'Explorar'),
               ])
                 Semantics(
                   button: true,
-                  selected: _tab == tab && _query.text.isEmpty,
+                  selected: _isActive(tab),
                   child: InkWell(
                     onTap: () {
                       _query.clear();
@@ -132,11 +145,11 @@ class _HomePageState extends State<HomePage> {
                       child: Text(
                         label,
                         style: TextStyle(
-                          fontSize: 31,
+                          fontSize: 25,
                           height: 1,
                           letterSpacing: -0.6,
                           fontWeight: FontWeight.w700,
-                          color: _tab == tab && _query.text.isEmpty
+                          color: _isActive(tab)
                               ? palette.ink
                               : palette.soft.withValues(alpha: 0.75),
                         ),
@@ -162,6 +175,8 @@ class _HomePageState extends State<HomePage> {
 
   List<Widget> _content(BuildContext context) {
     final library = account.library;
+    if (_tab == _Tab.explore)
+      return [ExploreSliver(key: ValueKey(_reloads), account: account, query: _query.text.trim())];
     if (!library.loaded) {
       return [
         if (library.error == null)
@@ -173,7 +188,7 @@ class _HomePageState extends State<HomePage> {
     }
     final query = _query.text.trim();
     if (query.isNotEmpty) {
-      final found = search(library.items, query);
+      final found = search(library.all, query);
       if (found.isEmpty) return [_empty(context, 'No hay nada con “$query” en tu biblioteca.')];
       return [MediaSliver(account: account, items: found)];
     }

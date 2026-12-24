@@ -53,9 +53,21 @@ Map<String, Object?> song(
   'cover_url': null,
 };
 
+/// Algo que publicó otra persona.
+Map<String, Object?> foreign(String id) => {
+  ...song(id),
+  'mine': false,
+  'channel': {'handle': 'eva', 'name': 'Eva de Uco'},
+  'license': 'cc_by',
+  'license_author': 'Eva Gómez',
+  'license_source_url': 'https://origen.test/$id',
+};
+
 /// Un servidor de mentira que anota lo que le piden.
 class FakeServer {
   List<Map<String, Object?>> items = [song('a'), song('b'), song('c'), song('v', kind: 'video')];
+  List<Map<String, Object?>> saved = [];
+  List<Map<String, Object?>> public = [];
   List<Map<String, Object?>> playlists = [];
   bool online = true;
   int? failWith;
@@ -87,7 +99,26 @@ class FakeServer {
     }
     if (request.method == 'GET') {
       return switch (path) {
-        '/api/media' => _json({'items': items}),
+        '/api/media' => _json({'items': items, 'saved': saved}),
+        '/api/explore' || '/api/channels/eva/media' => _json({
+          // De a una, para probar que siga pidiendo.
+          'items': public
+              .skip(int.parse(request.url.queryParameters['before'] ?? '0'))
+              .take(1)
+              .toList(),
+          'next': switch (int.parse(request.url.queryParameters['before'] ?? '0') + 1) {
+            final next when next < public.length => '$next',
+            _ => null,
+          },
+        }),
+        '/api/channels/eva' => _json({
+          'handle': 'eva',
+          'name': 'Eva de Uco',
+          'bio': 'Valses.',
+          'followers': 3,
+          'following': requests.contains('PUT /api/channels/eva/follow'),
+          'mine': false,
+        }),
         '/api/playlists' => _json(playlists),
         '/api/history' => _json(<Object>[]),
         _ => http.Response('', 404),

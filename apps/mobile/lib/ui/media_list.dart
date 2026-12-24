@@ -68,7 +68,10 @@ class MediaTile extends StatelessWidget {
         'processing' => 'Convirtiendo, ${item.progress}%',
         'failed' => 'No se pudo convertir',
         'uploading' => 'Subiendo',
-        _ => [item.artist, if (item.seconds > 0) formatTime(item.duration)].nonNulls.join('  '),
+        _ => [
+          item.mine ? item.artist : item.channel?.name ?? item.artist,
+          if (item.seconds > 0) formatTime(item.duration),
+        ].nonNulls.join('  '),
       };
       return Opacity(
         opacity: item.isReady && reachable ? 1 : 0.5,

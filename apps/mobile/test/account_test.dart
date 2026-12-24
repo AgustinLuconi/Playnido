@@ -65,6 +65,19 @@ void main() {
       expect(library['a']!.favorite, isFalse);
     });
 
+    test('lo guardado de otras personas está en las listas pero no en Música', () async {
+      server.saved = [
+        {...foreign('x'), 'favorite': true},
+      ];
+      await phone.account.library.refresh();
+      await settle();
+      server.online = false;
+      await reopen();
+      final library = phone.account.library;
+      expect(library.favorites.single.channel!.name, 'Eva de Uco');
+      expect(library.music.map((item) => item.id), ['a', 'b', 'c']);
+    });
+
     test('avisa cuando la sesión venció', () async {
       server.failWith = 401;
       await phone.account.library.refresh();

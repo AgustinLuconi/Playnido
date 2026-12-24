@@ -19,6 +19,12 @@ class Library extends ChangeNotifier {
   final File _pendingFile;
 
   var _items = <String, Media>{};
+
+  /// Lo de otras personas que está en favoritos, listas o historial.
+  var _saved = <String, Media>{};
+
+  /// Lo que se vio en Explorar. Dura mientras la app está abierta.
+  final _seen = <String, Media>{};
   List<Playlist> playlists = [];
   List<String> _history = [];
   bool offline = false;
@@ -33,14 +39,38 @@ class Library extends ChangeNotifier {
   Timer? _polling;
   bool _disposed = false;
 
+  /// Lo que subió esta cuenta.
   Iterable<Media> get items => _items.values;
+  Iterable<Media> get all => [..._items.values, ..._saved.values];
   List<Media> get music => items.where((item) => !item.isVideo).toList();
   List<Media> get videos => items.where((item) => item.isVideo).toList();
-  List<Media> get favorites => items.where((item) => item.favorite).toList();
+  List<Media> get favorites => all.where((item) => item.favorite).toList();
   List<Media> get history => pick(_history.toSet());
 
-  Media? operator [](String id) => _items[id];
-  List<Media> pick(Iterable<String> ids) => ids.map((id) => _items[id]).nonNulls.toList();
+  Media? operator [](String id) => _items[id] ?? _saved[id] ?? _seen[id];
+  List<Media> pick(Iterable<String> ids) => ids.map((id) => this[id]).nonNulls.toList();
+
+  /// Recuerda lo que se encontró en Explorar, para poder reproducirlo o guardarlo.
+  void see(Iterable<Media> found) {
+    for (final item in found) {
+      if (this[item.id] == null) _seen[item.id] = item;
+    }
+  }
+
+  void _put(Media item) {
+    for (final group in [_items, _saved, _seen]) {
+      if (group.containsKey(item.id)) {
+        group[item.id] = item;
+        return;
+      }
+    }
+  }
+
+  /// Lo que se marca o se escucha queda entre lo guardado.
+  void _keep(String id) {
+    final item = _seen.remove(id);
+    if (item != null) _saved[id] = item;
+  }
 
   Future<void> open() async {
     if (await readJson(_pendingFile) case {'posiciones': final Map p, 'escuchas': final Map e}) {
@@ -53,7 +83,11 @@ class Library extends ChangeNotifier {
       'listas': final List playlists,
       'historial': final List history,
     }) {
-      _items = _byId(items.map((json) => Media.fromJson(json as Map<String, dynamic>)));
+      List<Media> read(List<dynamic> list) => [
+        for (final json in list) Media.fromJson(json as Map<String, dynamic>),
+      ];
+      _items = _byId(read(items));
+      _saved = _byId(read(saved['ajenos'] as List? ?? const []));
       this.playlists = [
         for (final json in playlists) Playlist.fromJson(json as Map<String, dynamic>),
       ];
@@ -67,12 +101,13 @@ class Library extends ChangeNotifier {
   Future<void> refresh() async {
     try {
       await _send();
-      final (items, playlists, history) = await (
+      final (library, playlists, history) = await (
         _api.library(),
         _api.playlists(),
         _api.history(),
       ).wait;
-      _items = _byId(items);
+      _items = _byId(library.items);
+      _saved = _byId(library.saved);
       this.playlists = playlists;
       _history = history;
       offline = false;
@@ -106,8 +141,9 @@ class Library extends ChangeNotifier {
 
   Future<void> setFavorite(Media item, bool favorite) async {
     void put(bool value) {
-      final current = _items[item.id];
-      if (current != null) _items[item.id] = current.copyWith(favorite: value);
+      final current = this[item.id];
+      if (current != null) _put(current.copyWith(favorite: value));
+      if (value) _keep(item.id);
       _changed();
     }
 
@@ -134,14 +170,18 @@ class Library extends ChangeNotifier {
     () => _api.renamePlaylist(playlist.id, name),
   );
 
-  Future<void> addToPlaylist(Playlist playlist, Media item) => _changeList(
-    Playlist(
-      id: playlist.id,
-      name: playlist.name,
-      itemIds: [...playlist.itemIds.where((id) => id != item.id), item.id],
-    ),
-    () => _api.addToPlaylist(playlist.id, item.id),
-  );
+  Future<void> addToPlaylist(Playlist playlist, Media item) async {
+    await _changeList(
+      Playlist(
+        id: playlist.id,
+        name: playlist.name,
+        itemIds: [...playlist.itemIds.where((id) => id != item.id), item.id],
+      ),
+      () => _api.addToPlaylist(playlist.id, item.id),
+    );
+    _keep(item.id);
+    _save();
+  }
 
   Future<void> removeFromPlaylist(Playlist playlist, Media item) => _changeList(
     Playlist(
@@ -181,14 +221,15 @@ class Library extends ChangeNotifier {
   // --- Lo que se escucha ---
 
   void savePosition(String id, double seconds) {
-    final item = _items[id];
+    final item = this[id];
     if (item == null) return;
-    _items[id] = item.copyWith(position: seconds);
+    _put(item.copyWith(position: seconds));
     _positions[id] = seconds;
     unawaited(_sendLater());
   }
 
   void addPlay(String id) {
+    _keep(id);
     _plays.update(id, (count) => count + 1, ifAbsent: () => 1);
     _history = [id, ..._history.where((other) => other != id)];
     _changed();
@@ -238,6 +279,7 @@ class Library extends ChangeNotifier {
 
   void _save() => _write(_cache, {
     'temas': [for (final item in items) item.toJson()],
+    'ajenos': [for (final item in _saved.values) item.toJson()],
     'listas': [for (final list in playlists) list.toJson()],
     'historial': _history,
   });

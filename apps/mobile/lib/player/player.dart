@@ -77,6 +77,7 @@ class Player extends ChangeNotifier {
 
   /// Reproduce [list] empezando por [item]. Sin [item], desde el principio o al azar.
   Future<void> playAll(List<Media> list, {Media? item, bool shuffled = false}) {
+    _library.see(list);
     // Lo elegido va siempre: si no se puede, hay que decir por qué.
     final ids = [
       for (final media in list)
@@ -88,6 +89,7 @@ class Player extends ChangeNotifier {
   Future<void> playAt(int index) => _start(_queue.at(index));
 
   Future<void> enqueue(Media item, {required bool next}) async {
+    _library.see([item]);
     final empty = _queue.current == null;
     _queue = _queue.insert([item.id], next: next);
     if (empty) return _start(_queue);
