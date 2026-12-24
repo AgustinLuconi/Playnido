@@ -65,6 +65,7 @@ class MediaTile extends StatelessWidget {
       final download = account.downloads.state(item.id);
       final reachable = !account.library.offline || download == DownloadState.ready;
       final subtitle = switch (item.status) {
+        'processing' when item.isWaiting => 'En espera para convertirse',
         'processing' => 'Convirtiendo, ${item.progress}%',
         'failed' => 'No se pudo convertir',
         'uploading' => 'Subiendo',

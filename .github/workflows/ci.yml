@@ -101,6 +101,18 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npx playwright test
+      - name: La imagen para internet, con todo junto
+        run: |
+          docker build -q -t playnido-internet .
+          red=$(docker inspect -f '{{range $n, $_ := .NetworkSettings.Networks}}{{$n}}{{end}}' "$(docker compose ps -q db)")
+          docker run -d --name internet --network "$red" -p 8090:10000 -e PORT=10000 \
+            -e APP_DATABASE_URL=postgresql://media:media@db:5432/media \
+            -e APP_SECRET_KEY="$(openssl rand -hex 32)" -e APP_STORAGE_DIR=/tmp/archivos \
+            -e APP_WEB_URL=http://localhost:8090 playnido-internet
+          trap 'docker logs --tail 50 internet' ERR
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:8090/api/config
+          curl -fsS http://localhost:8090/ver/algo | grep -q '<title>'
+          curl -fsS http://localhost:8090/health
       - if: failure()
         run: docker compose logs --no-color --tail 200
       - if: failure()

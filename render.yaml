@@ -1,0 +1,45 @@
+# Lo que Render tiene que crear: un solo servicio gratuito. Los pasos están en docs/internet.md.
+services:
+  - type: web
+    name: playnido
+    runtime: docker
+    plan: free
+    # Cerca de la base y de los archivos, que también van en el este de Estados Unidos.
+    region: virginia
+    branch: main
+    # Se actualiza cuando las pruebas de main pasan.
+    autoDeployTrigger: checksPass
+    buildFilter:
+      paths: [Dockerfile, .dockerignore, render.yaml, apps/api/**, apps/web/**]
+    # No toca la base: así la deja dormir.
+    healthCheckPath: /api/config
+    envVars:
+      - key: APP_ENVIRONMENT
+        value: production
+      - key: APP_SECRET_KEY
+        generateValue: true
+      - key: APP_STORAGE
+        value: s3
+      - key: APP_TOTAL_STORAGE_MB
+        value: "9500"
+      - key: APP_CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: FORWARDED_ALLOW_IPS
+        value: "*"
+      # Estos los pide Render al crear el servicio.
+      - key: APP_WEB_URL
+        sync: false
+      - key: APP_DATABASE_URL
+        sync: false
+      - key: APP_S3_ENDPOINT_URL
+        sync: false
+      - key: APP_S3_REGION
+        sync: false
+      - key: APP_S3_BUCKET
+        sync: false
+      - key: APP_S3_ACCESS_KEY_ID
+        sync: false
+      - key: APP_S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: APP_CONTACT_EMAIL
+        sync: false

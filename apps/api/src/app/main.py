@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -21,6 +23,7 @@ from app import (
     playlists,
 )
 from app.config import Settings, get_settings
+from app.db import session_factory
 from app.deps import (
     COOKIE,
     Config,
@@ -59,10 +62,26 @@ from app.schemas import (
     UploadOut,
     UserOut,
 )
-from app.storage import LocalStorage, Storage
+from app.storage import LocalStorage, Storage, get_storage
+from app.web import serve_web
+from app.worker import AudioWorker
 
 settings = get_settings()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    app.state.audio_worker = None
+    if settings.convert_audio_in_api:
+        app.state.audio_worker = AudioWorker(session_factory(), get_storage(), settings)
+        app.state.audio_worker.start()
+    yield
+    if app.state.audio_worker:
+        app.state.audio_worker.stop()
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="API de video y música",
     docs_url=None if settings.environment == "production" else "/docs",
     redoc_url=None,
@@ -210,11 +229,13 @@ def start_upload(
 
 
 @app.post("/api/media/{item_id}/complete", status_code=202)
-def finish_upload(item: OwnedItem, db: Db, storage: Files) -> None:
+def finish_upload(request: Request, item: OwnedItem, db: Db, storage: Files) -> None:
     try:
         library.finish_upload(db, storage, item)
     except library.LibraryError as error:
         raise HTTPException(409, str(error)) from error
+    if converter := getattr(request.app.state, "audio_worker", None):
+        converter.notify()
 
 
 @app.get("/api/media/{item_id}/play")
@@ -405,3 +426,7 @@ def get_file(key: str, d: str, e: int, s: str, storage: Files) -> FileResponse:
         raise HTTPException(404)
     # FileResponse ya responde pedidos por partes (Range), que es lo que usa el reproductor.
     return FileResponse(path, media_type=d, headers={"Cache-Control": "private, max-age=3600"})
+
+
+if settings.web_dir:  # Al final: atiende todo lo que no es de la API.
+    serve_web(app, settings.web_dir)

@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/.venv
+**/__pycache__
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+**/.env*
+*.env
+apps/api/storage
+apps/api/tests
+apps/mobile
+.git

@@ -25,3 +25,5 @@ apps/api/storage/
 .DS_Store
 .idea/
 .vscode/
+
+nube.env

@@ -9,7 +9,7 @@ import time
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from urllib.parse import quote, urlencode
 
 import boto3
@@ -90,6 +90,23 @@ class LocalStorage:
                 path.parent.rmdir()
 
 
+def s3_client(settings: Settings) -> Any:
+    return boto3.client(
+        "s3",
+        endpoint_url=settings.s3_endpoint_url,
+        region_name=settings.s3_region,
+        aws_access_key_id=settings.s3_access_key_id,
+        aws_secret_access_key=settings.s3_secret_access_key.get_secret_value(),
+        config=Config(
+            signature_version="s3v4",
+            s3={"addressing_style": "path"},
+            # R2 no acepta las sumas de control que boto3 agrega solo.
+            request_checksum_calculation="when_required",
+            response_checksum_validation="when_required",
+        ),
+    )
+
+
 class S3Storage:
     """Cloudflare R2 o cualquier servicio compatible con S3."""
 
@@ -97,20 +114,7 @@ class S3Storage:
         self._bucket = settings.s3_bucket
         self._upload_seconds = settings.upload_url_minutes * 60
         self._play_seconds = settings.play_url_minutes * 60
-        self._client = boto3.client(
-            "s3",
-            endpoint_url=settings.s3_endpoint_url,
-            region_name=settings.s3_region,
-            aws_access_key_id=settings.s3_access_key_id,
-            aws_secret_access_key=settings.s3_secret_access_key.get_secret_value(),
-            config=Config(
-                signature_version="s3v4",
-                s3={"addressing_style": "path"},
-                # R2 no acepta las sumas de control que boto3 agrega solo.
-                request_checksum_calculation="when_required",
-                response_checksum_validation="when_required",
-            ),
-        )
+        self._client = s3_client(settings)
 
     def upload_target(self, key: str, content_type: str, size: int) -> UploadTarget:
         # El tamaño va firmado: no se puede subir algo más grande que lo declarado.
@@ -127,15 +131,16 @@ class S3Storage:
         return UploadTarget(url, {"Content-Type": content_type})
 
     def play_url(self, key: str, content_type: str) -> str:
-        return self._client.generate_presigned_url(
+        url: str = self._client.generate_presigned_url(
             "get_object",
             Params={"Bucket": self._bucket, "Key": key, "ResponseContentType": content_type},
             ExpiresIn=self._play_seconds,
         )
+        return url
 
     def size(self, key: str) -> int | None:
         try:
-            return self._client.head_object(Bucket=self._bucket, Key=key)["ContentLength"]
+            return int(self._client.head_object(Bucket=self._bucket, Key=key)["ContentLength"])
         except ClientError as error:
             if error.response.get("Error", {}).get("Code") in ("404", "NoSuchKey", "NotFound"):
                 return None

@@ -7,6 +7,7 @@ import { usePlayer } from '../player/PlayerContext.tsx'
 import { startPosition } from '../player/resume.ts'
 import { Cover } from './Cover.tsx'
 import { FavoriteButton } from './FavoriteButton.tsx'
+import { isWaiting } from './waiting.ts'
 import { ItemMenu } from './ItemMenu.tsx'
 
 /** Tarjetas grandes: los videos propios, y todo lo que publicaron otras personas. */
@@ -80,7 +81,9 @@ function VideoCard({
           {item.status === 'processing' && (
             <>
               <p className="mt-1 text-sm text-soft">
-                Preparando, {item.progress.toLocaleString('es-AR')} %
+                {isWaiting(item)
+                  ? 'En espera para convertirse'
+                  : `Preparando, ${item.progress.toLocaleString('es-AR')} %`}
               </p>
               <progress
                 className="mt-1 block h-1.5 w-full"

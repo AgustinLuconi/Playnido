@@ -9,6 +9,7 @@ import boto3
 import httpx
 import pytest
 
+from app.bucket import prepare
 from app.config import Settings
 from app.storage import S3Storage
 
@@ -56,3 +57,21 @@ def test_upload_play_and_delete(s3: S3Storage, tmp_path: Path) -> None:
 
     s3.delete("x/original", "x/audio.mp3")
     assert s3.size("x/original") is None
+
+
+def test_prepare_leaves_the_bucket_ready_for_the_web() -> None:
+    settings = Settings(
+        web_url="https://playnido.test",
+        storage="s3",
+        s3_endpoint_url=URL,
+        s3_region="us-east-1",
+        s3_bucket="recien-creado",
+        s3_access_key_id="claves-de-prueba",
+        s3_secret_access_key="claves-de-prueba",  # type: ignore[arg-type]
+    )
+    for _ in range(2):  # Repetirlo no rompe nada.
+        said: list[str] = []
+        assert prepare(settings, said.append) is True, said
+    wrong = settings.model_copy(update={"s3_access_key_id": "otra"})
+    assert prepare(wrong, said.append) is False
+    assert said[-1].startswith("✗")
