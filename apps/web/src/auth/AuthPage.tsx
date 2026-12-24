@@ -1,19 +1,31 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { FormEvent } from 'react'
 import { BRAND } from '../brand.ts'
 import { api, type User } from '../lib/api.ts'
+import { Link } from '../lib/Link.tsx'
+import { navigate } from '../lib/router.ts'
 import { Egg } from '../library/Cover.tsx'
 
 const NEST = ['zamba', 'cueca', 'tonada', 'gato', 'vidala']
 
-export function AuthPage({ invite }: { invite: string | null }) {
+export function AuthPage({
+  invite,
+  registering,
+}: {
+  invite: string | null
+  registering: boolean
+}) {
   const queryClient = useQueryClient()
+  const config = useQuery({ queryKey: ['config'], queryFn: api.config, staleTime: Infinity })
+  const open = config.data?.open_registration ?? false
+  const creating = invite !== null || (registering && open)
   const submit = useMutation({
     mutationFn: (form: FormData): Promise<User> => {
       const get = (name: string) => String(form.get(name) ?? '')
-      return invite
+      return creating
         ? api.register({
             invite,
+            accepts_terms: form.has('terms'),
             name: get('name'),
             email: get('email'),
             password: get('password'),
@@ -21,7 +33,11 @@ export function AuthPage({ invite }: { invite: string | null }) {
         : api.login(get('email'), get('password'))
     },
     onSuccess: (user) => {
-      history.replaceState(null, '', '/')
+      // Lo que se vio sin cuenta no sabe de favoritos ni de canales seguidos.
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) => queryKey[0] !== 'me' && queryKey[0] !== 'config',
+      })
+      navigate('/')
       queryClient.setQueryData(['me'], user)
     },
   })
@@ -45,15 +61,18 @@ export function AuthPage({ invite }: { invite: string | null }) {
         </div>
         <h1 className="mt-4 text-5xl leading-none font-bold tracking-tight md:text-7xl">{BRAND}</h1>
         <p className="mt-4 max-w-[34ch] text-xl text-soft">
-          Subí tu música una vez y escuchala desde donde quieras, sin anuncios.
+          Subí tu música y tus videos una vez y seguilos desde donde quieras, sin anuncios.
         </p>
+        <Link to="/explorar" className="btn mt-5 bg-line">
+          Explorar sin cuenta
+        </Link>
       </div>
 
       <form onSubmit={onSubmit} className="w-full max-w-sm">
         <h2 className="text-2xl font-semibold">
-          {invite ? 'Creá tu cuenta' : 'Entrá a tu cuenta'}
+          {creating ? 'Creá tu cuenta' : 'Entrá a tu cuenta'}
         </h2>
-        {invite && (
+        {creating && (
           <label className="mt-5 block font-medium">
             Nombre
             <input name="name" required maxLength={80} autoComplete="name" className="field" />
@@ -69,16 +88,32 @@ export function AuthPage({ invite }: { invite: string | null }) {
             name="password"
             type="password"
             required
-            minLength={invite ? 10 : undefined}
-            autoComplete={invite ? 'new-password' : 'current-password'}
-            aria-describedby={invite ? 'ayuda-clave' : undefined}
+            minLength={creating ? 10 : undefined}
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            aria-describedby={creating ? 'ayuda-clave' : undefined}
             className="field"
           />
         </label>
-        {invite && (
+        {creating && (
           <p id="ayuda-clave" className="mt-1 text-sm text-soft">
             Al menos 10 caracteres.
           </p>
+        )}
+        {creating && (
+          <label className="mt-4 flex items-start gap-3">
+            <input type="checkbox" name="terms" required className="mt-1 size-5 accent-teal" />
+            <span>
+              Acepto las{' '}
+              <a href="/terminos" target="_blank" className="underline">
+                reglas y términos
+              </a>{' '}
+              y la{' '}
+              <a href="/privacidad" target="_blank" className="underline">
+                política de privacidad
+              </a>
+              .
+            </span>
+          </label>
         )}
         {submit.isError && (
           <p role="alert" className="mt-4 text-alert">
@@ -86,13 +121,27 @@ export function AuthPage({ invite }: { invite: string | null }) {
           </p>
         )}
         <button className="btn-main mt-6 w-full" disabled={submit.isPending}>
-          {invite ? 'Crear cuenta' : 'Entrar'}
+          {creating ? 'Crear cuenta' : 'Entrar'}
         </button>
-        {!invite && (
-          <p className="mt-4 text-sm text-soft">
-            Para crear una cuenta hace falta un enlace de invitación.
-          </p>
-        )}
+        <p className="mt-4 text-sm text-soft">
+          {creating ? (
+            <>
+              ¿Ya tenés cuenta?{' '}
+              <Link to="/" className="underline">
+                Entrá
+              </Link>
+            </>
+          ) : open ? (
+            <>
+              ¿No tenés cuenta?{' '}
+              <Link to="/registro" className="underline">
+                Creá una
+              </Link>
+            </>
+          ) : (
+            'Para crear una cuenta hace falta un enlace de invitación.'
+          )}
+        </p>
       </form>
     </main>
   )

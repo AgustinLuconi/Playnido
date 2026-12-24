@@ -140,8 +140,31 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  cambios:
+    name: Qué cambió
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    outputs:
+      app: ${{ steps.ver.outputs.app }}
+    steps:
+      - id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          archivos=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --paginate --jq '.[].filename')
+          if grep -qE '^(apps/(api|mobile)/|docker-compose.yml|\.github/)' <<< "$archivos"; then
+            echo "app=true" >> "$GITHUB_OUTPUT"
+          fi
+        # Al llegar a main ya se probó en el PR.
+        if: github.event_name == 'pull_request'
+
+  # Tarda mucho más que el resto: corre solo cuando el PR toca la app o la API.
   emulador:
     name: App Android en un emulador
+    needs: cambios
+    if: needs.cambios.outputs.app == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:

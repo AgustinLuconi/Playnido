@@ -1,6 +1,7 @@
 import { EllipsisVertical } from 'lucide-react'
 import { useState } from 'react'
 import type { MediaItem } from '../lib/api.ts'
+import { Link } from '../lib/Link.tsx'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
 import { startPosition } from '../player/resume.ts'
@@ -8,12 +9,13 @@ import { Cover } from './Cover.tsx'
 import { FavoriteButton } from './FavoriteButton.tsx'
 import { ItemMenu } from './ItemMenu.tsx'
 
-export function VideoGrid({ items }: { items: MediaItem[] }) {
+/** Tarjetas grandes: los videos propios, y todo lo que publicaron otras personas. */
+export function VideoGrid({ items, label = 'Videos' }: { items: MediaItem[]; label?: string }) {
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuItem = items.find((item) => item.id === menuId)
   return (
     <>
-      <ul aria-label="Videos" className="mt-2 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+      <ul aria-label={label} className="mt-2 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
         {items.map((item) => (
           <VideoCard key={item.id} item={item} list={items} onMenu={() => setMenuId(item.id)} />
         ))}
@@ -35,6 +37,12 @@ function VideoCard({
   const player = usePlayer()
   const isReady = item.status === 'ready'
   const isCurrent = player.current?.id === item.id
+  const onPlay = () => {
+    if (!isCurrent) player.play(list, item)
+    else if (item.kind === 'audio') player.toggle()
+    else if (player.audioOnly) player.setAudioOnly(false)
+    else player.setExpanded(true)
+  }
   const watched = startPosition(item, isCurrent ? player.time : item.position_seconds)
 
   return (
@@ -44,9 +52,7 @@ function VideoCard({
         disabled={!isReady}
         aria-label={`Reproducir ${item.title}`}
         aria-current={isCurrent || undefined}
-        onClick={() =>
-          isCurrent && !player.audioOnly ? player.setExpanded(true) : player.play(list, item)
-        }
+        onClick={onPlay}
         className="relative block aspect-video w-full overflow-hidden rounded-xl bg-line"
       >
         {item.cover_url ? (
@@ -85,11 +91,20 @@ function VideoCard({
             </>
           )}
           {item.status === 'failed' && <p className="mt-1 text-sm text-alert">{item.error}</p>}
-          {isReady && item.artist && (
+          {item.status === 'removed' && <p className="mt-1 text-sm text-alert">Dado de baja</p>}
+          {isReady && (item.mine || !item.channel) && item.artist && (
             <p className="mt-0.5 truncate text-sm text-soft">{item.artist}</p>
           )}
+          {!item.mine && item.channel && (
+            <Link
+              to={`/c/${item.channel.handle}`}
+              className="mt-0.5 block truncate text-sm text-soft hover:underline"
+            >
+              {item.channel.name}
+            </Link>
+          )}
         </div>
-        {isReady && <FavoriteButton item={item} />}
+        {isReady && player.signedIn && <FavoriteButton item={item} />}
         <button
           type="button"
           className="btn-icon -ml-2"

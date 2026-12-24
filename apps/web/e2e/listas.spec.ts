@@ -29,6 +29,7 @@ test('buscar, favoritos, listas, cola e historial', async ({ page, request, base
   await page.getByLabel('Nombre').fill('Beto')
   await page.getByLabel('Email').fill(`beto-${Date.now()}@test.com`)
   await page.getByLabel('Contraseña').fill('una-clave-larga')
+  await page.getByRole('checkbox').check()
   await page.getByRole('button', { name: 'Crear cuenta' }).click()
   await page
     .getByTestId('archivos')
