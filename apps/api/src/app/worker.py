@@ -185,6 +185,7 @@ def _convert(
     item.kind = MediaKind.VIDEO if is_video else MediaKind.AUDIO
     item.artist = item.artist or info.artist
     item.album = item.album or info.album
+    item.lyrics = item.lyrics or info.lyrics
     item.duration_seconds = info.duration
     item.cover_key = cover_key
     item.renditions = renditions

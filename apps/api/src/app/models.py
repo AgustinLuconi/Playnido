@@ -16,7 +16,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -210,6 +210,10 @@ class MediaItem(Base):
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Lo que se le explica a quien lo subió cuando se da de baja.
     removal_reason: Mapped[str | None] = mapped_column(String(500))
+
+    # Texto común o LRC, que dice en qué momento va cada línea. Se lee solo al pedirla.
+    lyrics: Mapped[str | None] = mapped_column(Text, deferred=True)
+    has_lyrics: Mapped[bool] = column_property(lyrics.is_not(None))
 
     source_name: Mapped[str] = mapped_column(String(255))
     source_type: Mapped[str] = mapped_column(String(100))

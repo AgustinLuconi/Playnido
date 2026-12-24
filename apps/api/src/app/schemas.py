@@ -13,6 +13,7 @@ from pydantic import (
     StringConstraints,
 )
 
+from app.converter import LYRICS_LIMIT
 from app.models import (
     ClaimStatus,
     License,
@@ -131,8 +132,18 @@ class MediaOut(BaseModel):
     license_author: str | None
     license_source_url: str | None
     allows_commercial_use: bool | None
+    has_lyrics: bool
     removal_reason: str | None = None
     claim: ClaimNoticeOut | None = None
+
+
+class LyricsOut(BaseModel):
+    text: str
+
+
+class LyricsIn(BaseModel):
+    # Vacío la borra.
+    text: Annotated[str, long_text(LYRICS_LIMIT)]
 
 
 class LibraryOut(BaseModel):

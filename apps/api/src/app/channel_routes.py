@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app import channels
+from app import channels, recommend
 from app.channels import Publication, PublishError
 from app.deps import (
     Config,
@@ -128,6 +128,16 @@ def following(db: Db, user: CurrentUser) -> list[ChannelRef]:
         for channel in channels.followed(db, user)
         if channel.handle
     ]
+
+
+@router.get("/recommendations")
+def recommendations(db: Db, storage: Files, viewer: Viewer) -> list[MediaOut]:
+    return show(db, storage, viewer, recommend.for_you(db, viewer))
+
+
+@router.get("/media/{item_id}/related")
+def related(item: Viewable, db: Db, storage: Files, viewer: Viewer) -> list[MediaOut]:
+    return show(db, storage, viewer, recommend.related(db, viewer, item))
 
 
 @router.get("/explore")

@@ -27,13 +27,12 @@ def add_item(db: Session, email: str, title: str = "Zamba nueva", **values: obje
     assert owner
     item = MediaItem(
         owner_id=owner.id,
-        kind=MediaKind.AUDIO,
         status=MediaStatus.READY,
         title=title,
         source_name="a.mp3",
         source_type="audio/mpeg",
         source_bytes=10,
-        **values,
+        **{"kind": MediaKind.AUDIO, **values},
     )
     db.add(item)
     db.commit()
