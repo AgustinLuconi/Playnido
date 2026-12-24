@@ -30,6 +30,7 @@ from app.schemas import (
     PlayOut,
     PositionIn,
     RegisterIn,
+    TokenOut,
     UploadIn,
     UploadOut,
     UserOut,
@@ -66,8 +67,16 @@ async def protect(request: Request, call_next: RequestResponseEndpoint) -> Respo
     return response
 
 
+def session_token(request: Request) -> str | None:
+    """La app manda la sesión en una cabecera; la web, en una cookie."""
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    if scheme.lower() == "bearer" and token:
+        return token
+    return request.cookies.get(COOKIE)
+
+
 def current_user(request: Request, db: Db) -> User:
-    token = request.cookies.get(COOKIE)
+    token = session_token(request)
     user = accounts.user_for_token(db, token) if token else None
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Iniciá sesión para seguir.")
@@ -163,8 +172,7 @@ def register(body: RegisterIn, response: Response, db: Db, config: Config) -> Us
     return UserOut.model_validate(user)
 
 
-@app.post("/api/auth/login")
-def login(body: LoginIn, request: Request, response: Response, db: Db, config: Config) -> UserOut:
+def _login(body: LoginIn, request: Request, db: Session, config: Settings) -> User:
     ip = request.client.host if request.client else "desconocida"
     try:
         user = accounts.login(db, config, email=body.email, password=body.password, ip=ip)
@@ -172,13 +180,28 @@ def login(body: LoginIn, request: Request, response: Response, db: Db, config: C
         raise HTTPException(429, str(error)) from error
     if user is None:
         raise HTTPException(401, "El email o la contraseña no coinciden.")
+    return user
+
+
+@app.post("/api/auth/login")
+def login(body: LoginIn, request: Request, response: Response, db: Db, config: Config) -> UserOut:
+    user = _login(body, request, db, config)
     _set_cookie(response, accounts.start_session(db, config, user))
     return UserOut.model_validate(user)
 
 
+@app.post("/api/auth/token")
+def login_from_app(body: LoginIn, request: Request, db: Db, config: Config) -> TokenOut:
+    """Para la app del teléfono, que guarda la sesión en el almacén seguro del sistema."""
+    user = _login(body, request, db, config)
+    return TokenOut(
+        token=accounts.start_session(db, config, user), user=UserOut.model_validate(user)
+    )
+
+
 @app.post("/api/auth/logout", status_code=204)
 def logout(request: Request, response: Response, db: Db) -> None:
-    if token := request.cookies.get(COOKIE):
+    if token := session_token(request):
         accounts.end_session(db, token)
     response.delete_cookie(COOKIE, path="/")
 

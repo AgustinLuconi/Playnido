@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android no deja habilitar http solo para la red de casa. Eso lo controla parseServer en
+     lib/api.dart, que por internet exige https. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

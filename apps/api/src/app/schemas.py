@@ -37,6 +37,11 @@ class UserOut(BaseModel):
     role: Role
 
 
+class TokenOut(BaseModel):
+    token: str
+    user: UserOut
+
+
 class InviteOut(BaseModel):
     url: str
     expires_at: datetime

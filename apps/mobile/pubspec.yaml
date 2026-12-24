@@ -1,0 +1,32 @@
+name: playnido
+description: "La app Android de Playnido, con música y videos propios."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.4
+
+dependencies:
+  audio_service: ^0.18.19
+  background_downloader: ^9.8.1
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  http: ^1.7.0
+  material_ui: ^1.1.0
+  path_provider: ^2.1.7
+  video_player: ^2.14.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  fonts:
+    - family: Gabarito
+      fonts:
+        - asset: fonts/Gabarito.ttf

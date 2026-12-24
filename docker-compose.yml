@@ -47,7 +47,8 @@ services:
   web:
     build: apps/web
     ports:
-      - 127.0.0.1:8080:80
+      # Con ESCUCHAR_EN=0.0.0.0 se puede entrar desde el teléfono en la misma red.
+      - ${ESCUCHAR_EN:-127.0.0.1}:8080:80
     depends_on:
       api:
         condition: service_healthy

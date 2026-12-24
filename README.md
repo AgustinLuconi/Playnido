@@ -15,7 +15,19 @@ docker compose exec api media crear-admin --email vos@ejemplo.com --nombre "Tu n
 
 Abrí http://localhost:8080 y entrá con esa cuenta. Desde **Invitar** sacás enlaces para que otras personas creen la suya.
 
-Para escuchar desde el celular en la misma red, cambiá `127.0.0.1:8080:80` por `8080:80` en `docker-compose.yml`, poné `APP_WEB_URL` con la IP de tu compu y abrí esa dirección en el teléfono.
+## La app Android
+
+El instalador (APK) sale de cada corrida de GitHub Actions, en los archivos adjuntos de **App Android**. Sirve para casi cualquier teléfono desde Android 7, y Android pide permiso para instalarlo porque no viene de una tienda.
+
+Para usarla con el servidor de tu compu, las dos cosas en la misma red wifi:
+
+```bash
+ESCUCHAR_EN=0.0.0.0 docker compose up --build -d
+```
+
+En la app escribí la IP de tu compu y el puerto, por ejemplo `192.168.0.10:8080`. Dentro de tu casa acepta http; por internet exige https.
+
+Con la app se escucha con la pantalla apagada, se maneja desde la pantalla bloqueada, se descarga para usar sin internet y el video queda flotando al salir. Para subir archivos se usa la web.
 
 ## Cómo funciona
 
@@ -28,6 +40,7 @@ Para escuchar desde el celular en la misma red, cambiá `127.0.0.1:8080:80` por 
 | --- | --- |
 | `apps/api` | FastAPI, SQLAlchemy, Alembic y el proceso de conversión |
 | `apps/web` | React, TypeScript, Vite y Tailwind |
+| `apps/mobile` | La app Android, en Flutter |
 
 ## Desarrollo sin Docker
 
@@ -52,7 +65,10 @@ Pruebas:
 ```bash
 cd apps/api && uv run pytest            # necesita una base "media_test"; la crea sola
 cd apps/web && npm test
+cd apps/mobile && flutter test
 ```
+
+`apps/mobile/integration_test/correr.sh` prueba la app en un emulador contra un servidor real: pantalla apagada, ventana flotante, descargas y sin internet.
 
 ## Usar Cloudflare R2
 
@@ -70,13 +86,13 @@ Las variables están en `.env.example`. El bucket queda privado, y en su configu
 ]
 ```
 
-El nombre de la app está en `apps/web/src/brand.ts`.
+El nombre de la app está en `apps/web/src/brand.ts`, `apps/mobile/lib/brand.dart` y `apps/mobile/android/app/src/main/res/values/strings.xml`.
 
 ## Etapas
 
 - [x] 1. Cuentas con invitación, subir música y escucharla
 - [x] 2. Video, calidades y pasar a solo audio
 - [x] 3. Listas, cola, favoritos, historial y búsqueda
-- [ ] 4. App Android: pantalla bloqueada, descargas y video flotante
+- [x] 4. App Android: pantalla bloqueada, descargas y video flotante
 - [ ] 5. Publicar, canales, reclamos, moderación y catálogo libre
 - [ ] 6. Recomendaciones y letras
