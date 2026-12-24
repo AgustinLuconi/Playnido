@@ -28,6 +28,7 @@ import { remembersPosition, startPosition } from './resume.ts'
 import { AUTO, MediaSource, type Quality } from './source.ts'
 
 interface Player {
+  signedIn: boolean
   current: MediaItem | null
   playing: boolean
   loading: boolean
@@ -89,7 +90,19 @@ function savedVolume(): number {
  * Reproduce la biblioteca. Hay un solo elemento <video> para toda la app: también suena la música
  * ahí, y nunca se mueve de lugar en la página porque eso cortaría la reproducción.
  */
-export function PlayerProvider({ items, children }: { items: MediaItem[]; children: ReactNode }) {
+export function PlayerProvider({
+  items,
+  saved,
+  signedIn = true,
+  children,
+}: {
+  items: MediaItem[]
+  /** Lo de otras personas que está en favoritos, listas o historial. */
+  saved?: MediaItem[]
+  /** Sin cuenta no se guarda dónde quedó ni el historial. */
+  signedIn?: boolean
+  children: ReactNode
+}) {
   const queryClient = useQueryClient()
   const mediaRef = useRef<HTMLVideoElement>(null)
   const sourceRef = useRef<MediaSource>(null)
@@ -114,9 +127,17 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   const [qualities, setQualities] = useState<Quality[]>([])
   const [quality, setQualityState] = useState(AUTO)
 
+  // Lo publicado por otras personas que se puso a sonar y no está entre `items`.
+  const [others, setOthers] = useState<MediaItem[]>([])
+
   const byId = useMemo(
-    () => new Map(items.filter((item) => item.status === 'ready').map((item) => [item.id, item])),
-    [items],
+    () =>
+      new Map(
+        [...others, ...(saved ?? []), ...items]
+          .filter((item) => item.status === 'ready')
+          .map((item) => [item.id, item]),
+      ),
+    [items, saved, others],
   )
   const currentId = currentEntry(queue)?.id ?? null
   const current = (currentId && byId.get(currentId)) || null
@@ -132,12 +153,12 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   const savePosition = useCallback(() => {
     const seconds = mediaRef.current?.currentTime ?? 0
     // Mientras carga, currentTime vale 0 y pisaría lo guardado.
-    if (!current || !remembersPosition(current) || (mediaRef.current?.readyState ?? 0) < 1) return
+    if (!signedIn || !current || !remembersPosition(current) || (mediaRef.current?.readyState ?? 0) < 1) return
     lastSaveRef.current = Date.now()
     if (positionsRef.current.get(current.id) === seconds) return
     positionsRef.current.set(current.id, seconds)
     void api.savePosition(current.id, seconds)
-  }, [current])
+  }, [current, signedIn])
 
   const load = useCallback(async (item: MediaItem, from: number, withoutImage: boolean) => {
     const media = mediaRef.current
@@ -174,8 +195,9 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
 
   /** Pasa a `queue`, que ya apunta a lo que tiene que sonar. */
   const start = useCallback(
-    (target: Queue) => {
-      const item = byId.get(currentEntry(target)?.id ?? '')
+    (target: Queue, list: MediaItem[] = []) => {
+      const id = currentEntry(target)?.id ?? ''
+      const item = byId.get(id) ?? list.find((other) => other.id === id)
       if (!item) return null
       savePosition()
       retriedRef.current = false
@@ -188,13 +210,30 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
     [byId, load, savePosition, audioOnly],
   )
 
+  /** Deja solo lo que se puede reproducir y recuerda lo que no es de la biblioteca. */
+  const playable = useCallback(
+    (list: MediaItem[]) => {
+      const foreign = list.filter((item) => !item.mine && item.status === 'ready')
+      if (foreign.length) {
+        setOthers((known) => {
+          const added = new Map([...known, ...foreign].map((item) => [item.id, item]))
+          return [...added.values()]
+        })
+      }
+      const isForeign = new Set(foreign.map(({ id }) => id))
+      return list.filter(({ id }) => byId.has(id) || isForeign.has(id))
+    },
+    [byId],
+  )
+
   const play = useCallback(
-    (list: MediaItem[], item?: MediaItem, shuffled = false) => {
-      const ids = list.filter(({ id }) => byId.has(id)).map(({ id }) => id)
-      const started = start(createQueue(ids, item?.id ?? null, shuffled))
+    (all: MediaItem[], item?: MediaItem, shuffled = false) => {
+      const list = playable(all)
+      const ids = list.map(({ id }) => id)
+      const started = start(createQueue(ids, item?.id ?? null, shuffled), list)
       if (started) setExpanded(started.kind === 'video' && !audioOnly)
     },
-    [start, byId, audioOnly],
+    [start, playable, audioOnly],
   )
 
   const goTo = useCallback(
@@ -210,16 +249,17 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   )
 
   const enqueue = useCallback(
-    (list: MediaItem[], where: 'next' | 'last') => {
+    (all: MediaItem[], where: 'next' | 'last') => {
+      const list = playable(all)
       const added = insert(
         queue,
         list.map(({ id }) => id),
         where,
       )
-      if (queue.index < 0) start(added)
+      if (queue.index < 0) start(added, list)
       else setQueue(added)
     },
-    [queue, start],
+    [queue, start, playable],
   )
 
   const setAudioOnly = useCallback(
@@ -261,13 +301,17 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   }, [previousIndex, goTo, seek])
 
   const count = useCallback(() => {
-    if (!current || listenedRef.current.counted) return
+    if (!signedIn || !current || listenedRef.current.counted) return
     listenedRef.current.counted = true
     api
       .addPlay(current.id)
-      .then(() => queryClient.invalidateQueries({ queryKey: ['history'] }))
+      .then(() => {
+        void queryClient.invalidateQueries({ queryKey: ['history'] })
+        // Lo ajeno que entra al historial tiene que venir con la biblioteca.
+        if (!current.mine) void queryClient.invalidateQueries({ queryKey: ['library'] })
+      })
       .catch(() => undefined)
-  }, [current, queryClient])
+  }, [current, queryClient, signedIn])
 
   const onEnded = () => {
     count()
@@ -373,6 +417,7 @@ export function PlayerProvider({ items, children }: { items: MediaItem[]; childr
   }, [toggle, previous, next, nextIndex, seek])
 
   const value: Player = {
+    signedIn,
     current,
     playing,
     loading,

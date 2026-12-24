@@ -1,9 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { AuthPage } from './auth/AuthPage.tsx'
 import { api, ApiError } from './lib/api.ts'
-import { LibraryPage } from './library/LibraryPage.tsx'
+import { usePath } from './lib/router.ts'
+import { publicPage, Shell } from './Shell.tsx'
 
 export function App() {
+  const path = usePath()
   const me = useQuery({
     queryKey: ['me'],
     queryFn: async () => {
@@ -28,10 +30,14 @@ export function App() {
       </main>
     )
   }
-  if (me.data) return <LibraryPage user={me.data} />
-  const invite =
-    location.pathname === '/registro'
-      ? new URLSearchParams(location.search).get('invitacion')
-      : null
-  return <AuthPage invite={invite} />
+  // El catálogo se puede recorrer sin cuenta.
+  if (me.data || publicPage(path, null)) return <Shell user={me.data ?? null} />
+  const params = new URLSearchParams(location.search)
+  return (
+    <AuthPage
+      key={path}
+      invite={path === '/registro' ? params.get('invitacion') : null}
+      registering={path === '/registro'}
+    />
+  )
 }

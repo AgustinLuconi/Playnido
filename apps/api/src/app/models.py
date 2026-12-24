@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     func,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -63,6 +64,8 @@ class License(enum.StrEnum):
     OWN = "own"
     CC0 = "cc0"
     CC_BY = "cc_by"
+    CC_BY_SA = "cc_by_sa"
+    # Se puede guardar, pero no publicar: no sabemos qué permite.
     OTHER = "other"
 
 
@@ -80,6 +83,31 @@ class JobStatus(enum.StrEnum):
     FAILED = "failed"
 
 
+class ReportReason(enum.StrEnum):
+    SEXUAL = "sexual"
+    VIOLENCE = "violence"
+    HATE = "hate"
+    MINORS = "minors"
+    SPAM = "spam"
+    OTHER = "other"
+
+
+class ReportStatus(enum.StrEnum):
+    OPEN = "open"
+    DISMISSED = "dismissed"
+    REMOVED = "removed"
+
+
+class ClaimStatus(enum.StrEnum):
+    OPEN = "open"
+    REJECTED = "rejected"
+    # Dado de baja. Cuenta como falta, salvo que después se restaure.
+    REMOVED = "removed"
+    # Quien lo subió contestó que tiene los derechos: decide una persona.
+    ANSWERED = "answered"
+    RESTORED = "restored"
+
+
 class User(Base):
     __tablename__ = "users"
 
@@ -89,6 +117,12 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(_enum(Role, "user_role"), default=Role.USER)
     is_active: Mapped[bool] = mapped_column(default=True)
+    # Dirección del canal. Quien no publica no la tiene.
+    handle: Mapped[str | None] = mapped_column(String(30), unique=True)
+    bio: Mapped[str | None] = mapped_column(String(500))
+    # Vacío usa el límite general.
+    quota_mb: Mapped[int | None]
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -138,7 +172,16 @@ class MediaItem(Base):
         CheckConstraint(
             "visibility = 'private' OR license IS NOT NULL", name="ck_media_public_needs_license"
         ),
+        CheckConstraint(
+            "visibility = 'private' OR published_at IS NOT NULL", name="ck_media_public_has_date"
+        ),
         Index("ix_media_items_owner_created", "owner_id", "created_at"),
+        Index(
+            "ix_media_items_public",
+            "published_at",
+            "id",
+            postgresql_where=text("visibility = 'public' AND status = 'ready'"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
@@ -163,6 +206,10 @@ class MediaItem(Base):
     license_author: Mapped[str | None] = mapped_column(String(200))
     license_source_url: Mapped[str | None] = mapped_column(String(500))
     allows_commercial_use: Mapped[bool | None]
+    description: Mapped[str | None] = mapped_column(String(2000))
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Lo que se le explica a quien lo subió cuando se da de baja.
+    removal_reason: Mapped[str | None] = mapped_column(String(500))
 
     source_name: Mapped[str] = mapped_column(String(255))
     source_type: Mapped[str] = mapped_column(String(100))
@@ -172,6 +219,7 @@ class MediaItem(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     renditions: Mapped[list[Rendition]] = relationship(cascade="all, delete-orphan")
+    owner: Mapped[User] = relationship()
 
 
 class Rendition(Base):
@@ -284,3 +332,93 @@ class Job(Base):
     # Última señal de vida del proceso que lo está convirtiendo.
     heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+
+
+class Follow(Base):
+    __tablename__ = "follows"
+    __table_args__ = (CheckConstraint("user_id <> channel_id", name="ck_follows_not_self"),)
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    channel_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class Report(Base):
+    """Denuncia de alguien con cuenta porque algo no respeta las reglas."""
+
+    __tablename__ = "reports"
+    __table_args__ = (
+        # Una sola denuncia abierta por persona y por publicación.
+        Index(
+            "ix_reports_one_open",
+            "item_id",
+            "reporter_id",
+            unique=True,
+            postgresql_where=text("status = 'open'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    item_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("media_items.id", ondelete="CASCADE"))
+    reporter_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reason: Mapped[ReportReason] = mapped_column(_enum(ReportReason, "report_reason"))
+    details: Mapped[str | None] = mapped_column(String(1000))
+    status: Mapped[ReportStatus] = mapped_column(
+        _enum(ReportStatus, "report_status"), default=ReportStatus.OPEN
+    )
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    item: Mapped[MediaItem] = relationship()
+
+
+class Claim(Base):
+    """Reclamo de derechos de autor. Queda guardado aunque se borre lo publicado."""
+
+    __tablename__ = "claims"
+    __table_args__ = (Index("ix_claims_uploader_status", "uploader_id", "status"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("media_items.id", ondelete="SET NULL"), index=True
+    )
+    uploader_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    item_title: Mapped[str] = mapped_column(String(200))
+    claimant_name: Mapped[str] = mapped_column(String(200))
+    claimant_email: Mapped[str] = mapped_column(String(254))
+    work: Mapped[str] = mapped_column(String(2000))
+    work_url: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[ClaimStatus] = mapped_column(
+        _enum(ClaimStatus, "claim_status"), default=ClaimStatus.OPEN
+    )
+    answer: Mapped[str | None] = mapped_column(String(2000))
+    answered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    item: Mapped[MediaItem | None] = relationship()
+
+
+class RateHit(Base):
+    """Usos recientes de lo que se puede hacer sin cuenta, para frenar abusos."""
+
+    __tablename__ = "rate_hits"
+    __table_args__ = (Index("ix_rate_hits_key_at", "key", "at"),)
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    key: Mapped[str] = mapped_column(String(100))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

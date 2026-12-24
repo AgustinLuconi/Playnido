@@ -122,6 +122,21 @@ void main() {
       seconds: 90,
     );
 
+    // Lo que publicó otra persona.
+    await tap(find.text('Explorar'));
+    await tap(find.text('Vals de Eva'));
+    await untilPlaying('suena lo publicado por otra persona');
+    await ask('foto explorar');
+
+    // Al salir con el botón atrás sigue sonando, y al volver está todo como estaba.
+    await ask('atras');
+    await until('se va', () => binding.lifecycleState != AppLifecycleState.resumed);
+    await player.next();
+    await player.previous();
+    await untilPlaying('sigue después de salir');
+    await ask('volver');
+    await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
+
     // El video se ve, cambia de calidad y queda flotando al ir al inicio.
     await account.downloads.remove(video.id);
     await tap(find.text('Videos'));

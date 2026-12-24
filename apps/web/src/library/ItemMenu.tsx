@@ -6,13 +6,20 @@ import {
   ListMinus,
   ListPlus,
   ListStart,
+  Flag,
+  Globe,
+  Info,
   Pencil,
   Plus,
   type LucideIcon,
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api, type MediaItem, type Playlist } from '../lib/api.ts'
+import { navigate } from '../lib/router.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
+import { PublishDialog } from '../publish/PublishDialog.tsx'
+import { Removed } from '../publish/Removed.tsx'
+import { ReportDialog } from '../publish/ReportDialog.tsx'
 import { Dialog } from './Dialog.tsx'
 import { EditDialog } from './EditDialog.tsx'
 
@@ -28,7 +35,7 @@ export function ItemMenu({
 }) {
   const player = usePlayer()
   const queryClient = useQueryClient()
-  const [view, setView] = useState<'menu' | 'lists' | 'edit'>('menu')
+  const [view, setView] = useState<'menu' | 'lists' | 'edit' | 'publish' | 'report'>('menu')
   const change = useMutation({
     mutationFn: (action: () => Promise<void>) => action(),
     onSuccess: onClose,
@@ -36,6 +43,8 @@ export function ItemMenu({
   })
 
   if (view === 'edit') return <EditDialog item={item} onClose={onClose} />
+  if (view === 'publish') return <PublishDialog item={item} onClose={onClose} />
+  if (view === 'report') return <ReportDialog item={item} onClose={onClose} />
   if (view === 'lists') return <PickPlaylist item={item} onClose={onClose} />
 
   const index = playlist?.item_ids.indexOf(item.id) ?? -1
@@ -51,12 +60,19 @@ export function ItemMenu({
 
   return (
     <Dialog title={item.title} onClose={onClose} key="menu">
+      {item.status === 'removed' && <Removed item={item} />}
       <div className="-mx-3 mt-3 flex flex-col">
         {item.status === 'ready' && (
           <>
             <Option icon={ListStart} label="Reproducir a continuación" onClick={enqueue('next')} />
             <Option icon={ListEnd} label="Agregar a la cola" onClick={enqueue('last')} />
-            <Option icon={ListPlus} label="Agregar a una lista" onClick={() => setView('lists')} />
+            {player.signedIn && (
+              <Option
+                icon={ListPlus}
+                label="Agregar a una lista"
+                onClick={() => setView('lists')}
+              />
+            )}
           </>
         )}
         {playlist && index > 0 && (
@@ -72,7 +88,29 @@ export function ItemMenu({
             onClick={() => change.mutate(() => api.removeFromPlaylist(playlist.id, item.id))}
           />
         )}
-        <Option icon={Pencil} label="Editar o borrar" onClick={() => setView('edit')} />
+        {item.status === 'ready' && (
+          <Option
+            icon={Info}
+            label="Ver detalles"
+            onClick={() => {
+              onClose()
+              navigate(`/ver/${item.id}`)
+            }}
+          />
+        )}
+        {item.mine && item.status === 'ready' && (
+          <Option
+            icon={Globe}
+            label={item.visibility === 'private' ? 'Publicar' : 'Cambiar quién lo ve'}
+            onClick={() => setView('publish')}
+          />
+        )}
+        {item.mine && (
+          <Option icon={Pencil} label="Editar o borrar" onClick={() => setView('edit')} />
+        )}
+        {!item.mine && player.signedIn && (
+          <Option icon={Flag} label="Denunciar" onClick={() => setView('report')} />
+        )}
       </div>
       {change.error && (
         <p role="alert" className="mt-3 text-alert">

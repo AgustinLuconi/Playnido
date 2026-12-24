@@ -3,11 +3,27 @@ export interface User {
   email: string
   name: string
   role: 'user' | 'admin'
+  handle: string | null
+  bio: string | null
+}
+
+export interface Config {
+  open_registration: boolean
+  contact_email: string
 }
 
 export type MediaStatus = 'uploading' | 'processing' | 'ready' | 'failed' | 'removed'
 
 export type MediaKind = 'audio' | 'video'
+
+export type Visibility = 'private' | 'unlisted' | 'public'
+
+export type License = 'own' | 'cc0' | 'cc_by' | 'cc_by_sa' | 'other'
+
+export interface ChannelRef {
+  handle: string
+  name: string
+}
 
 export interface MediaItem {
   id: string
@@ -22,6 +38,81 @@ export interface MediaItem {
   favorite: boolean
   error: string | null
   cover_url: string | null
+  visibility: Visibility
+  mine: boolean
+  /** null si quien lo subió todavía no creó su canal. */
+  channel: ChannelRef | null
+  published_at: string | null
+  description: string | null
+  license: License | null
+  license_author: string | null
+  license_source_url: string | null
+  /** Por qué se dio de baja, si se dio de baja. */
+  removal_reason: string | null
+  claim: { id: string; work: string; can_answer: boolean } | null
+}
+
+export interface Channel extends ChannelRef {
+  bio: string | null
+  followers: number
+  following: boolean
+  mine: boolean
+}
+
+export interface Page {
+  items: MediaItem[]
+  next: string | null
+}
+
+export interface Publication {
+  visibility: Visibility
+  description?: string
+  license?: License
+  license_author?: string
+  license_source_url?: string
+  has_rights?: boolean
+}
+
+export type ReportReason = 'sexual' | 'violence' | 'hate' | 'minors' | 'spam' | 'other'
+
+export interface Report {
+  id: string
+  reason: ReportReason
+  details: string | null
+  created_at: string
+  item: MediaItem
+  count: number
+}
+
+export interface Claim {
+  id: string
+  status: 'open' | 'answered'
+  claimant_name: string
+  claimant_email: string
+  work: string
+  work_url: string | null
+  answer: string | null
+  created_at: string
+  item_title: string
+  item: MediaItem | null
+  strikes: number
+}
+
+export interface Account {
+  id: string
+  email: string
+  name: string
+  handle: string | null
+  role: 'user' | 'admin'
+  is_active: boolean
+  used_bytes: number
+  quota_mb: number
+  strikes: number
+}
+
+export interface Decision {
+  action: 'keep' | 'remove'
+  reason?: string
 }
 
 /** Qué cargar para reproducir. En un video, `audio_url` es la versión de solo audio. */
@@ -33,6 +124,8 @@ export interface PlaySource {
 
 export interface Library {
   items: MediaItem[]
+  /** Lo de otras personas que está en favoritos, listas o historial. */
+  saved: MediaItem[]
   used_bytes: number
   quota_bytes: number
 }
@@ -81,11 +174,24 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   ) as T
 }
 
+function query(params: Record<string, string | boolean | null | undefined>): string {
+  const search = new URLSearchParams()
+  for (const [name, value] of Object.entries(params)) if (value) search.set(name, String(value))
+  return search.size ? `?${search}` : ''
+}
+
 export const api = {
+  config: () => request<Config>('GET', '/config'),
   me: () => request<User>('GET', '/auth/me'),
   login: (email: string, password: string) =>
     request<User>('POST', '/auth/login', { email, password }),
-  register: (data: { invite: string; name: string; email: string; password: string }) =>
+  register: (data: {
+    invite: string | null
+    accepts_terms: boolean
+    name: string
+    email: string
+    password: string
+  }) =>
     request<User>('POST', '/auth/register', data),
   logout: () => request<void>('POST', '/auth/logout'),
   invite: () => request<{ url: string; expires_at: string }>('POST', '/invites'),
@@ -121,6 +227,45 @@ export const api = {
     request<void>('DELETE', `/playlists/${id}/items/${itemId}`),
   reorderPlaylist: (id: string, item_ids: string[]) =>
     request<void>('PUT', `/playlists/${id}/order`, { item_ids }),
+
+  item: (id: string) => request<MediaItem>('GET', `/media/${id}`),
+  publish: (id: string, data: Publication) =>
+    request<void>('PUT', `/media/${id}/publication`, data),
+  setChannel: (data: { handle: string; name: string; bio: string }) =>
+    request<void>('PUT', '/channel', data),
+  channel: (handle: string) => request<Channel>('GET', `/channels/${encodeURIComponent(handle)}`),
+  channelMedia: (handle: string, before: string | null) =>
+    request<Page>('GET', `/channels/${encodeURIComponent(handle)}/media${query({ before })}`),
+  setFollow: (handle: string, follow: boolean) =>
+    request<void>(follow ? 'PUT' : 'DELETE', `/channels/${encodeURIComponent(handle)}/follow`),
+  following: () => request<ChannelRef[]>('GET', '/following'),
+  explore: (filter: {
+    q: string
+    kind: MediaKind | null
+    following: boolean
+    before: string | null
+  }) => request<Page>('GET', `/explore${query(filter)}`),
+  report: (id: string, reason: ReportReason, details: string) =>
+    request<void>('POST', `/media/${id}/reports`, { reason, details }),
+  claim: (data: {
+    item_id: string
+    name: string
+    email: string
+    work: string
+    work_url: string | null
+    declares: boolean
+  }) => request<void>('POST', '/claims', data),
+  answerClaim: (id: string, answer: string) =>
+    request<void>('POST', `/claims/${id}/answer`, { answer }),
+
+  queue: () => request<{ reports: Report[]; claims: Claim[] }>('GET', '/admin/queue'),
+  decideReports: (itemId: string, decision: Decision) =>
+    request<void>('POST', `/admin/media/${itemId}/decision`, decision),
+  decideClaim: (id: string, decision: Decision) =>
+    request<void>('POST', `/admin/claims/${id}/decision`, decision),
+  accounts: () => request<Account[]>('GET', '/admin/accounts'),
+  changeAccount: (id: string, data: { is_active?: boolean; quota_mb?: number }) =>
+    request<void>('PATCH', `/admin/accounts/${id}`, data),
 }
 
 /** Sube directo al almacenamiento con el enlace firmado. Usa XHR porque fetch no da el avance. */

@@ -63,7 +63,9 @@ export class MediaSource {
     if (this.hls) {
       // Si se elige una calidad a mano, no la limita el tamaño de la ventana.
       this.hls.capLevelToPlayerSize = level === AUTO
-      this.hls.nextLevel = level
+      if (level === AUTO) this.hls.nextLevel = AUTO
+      // `nextLevel` primero gasta lo ya bajado: con internet lento parecía que no hacía nada.
+      else this.hls.currentLevel = level
     }
   }
 

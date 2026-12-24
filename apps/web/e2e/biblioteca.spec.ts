@@ -35,6 +35,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await guest.getByLabel('Nombre').fill('Ana')
   await guest.getByLabel('Email').fill(`ana-${Date.now()}@test.com`)
   await guest.getByLabel('Contraseña').fill('una-clave-larga')
+  await guest.getByRole('checkbox').check()
   await guest.getByRole('button', { name: 'Crear cuenta' }).click()
   await expect(guest.getByText('Todavía no subiste música.')).toBeVisible()
   if (shots) await guest.screenshot({ path: `${shots}/2-vacia.png` })

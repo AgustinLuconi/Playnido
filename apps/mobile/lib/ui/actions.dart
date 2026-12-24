@@ -7,6 +7,7 @@ import '../api.dart';
 import '../downloads.dart';
 import '../models.dart';
 import 'cover.dart';
+import 'explore.dart';
 import 'theme.dart';
 
 void say(BuildContext context, String message) => ScaffoldMessenger.of(context)
@@ -96,7 +97,7 @@ Future<void> showItemMenu(
               () => account.library.removeFromPlaylist(playlist, item),
             ),
           switch (download) {
-            null => option(Icons.download, 'Descargar', () => account.downloads.add(item)),
+            null => option(Icons.download, 'Descargar', () => _download(context, account, item)),
             DownloadState.downloading => option(
               Icons.close,
               'Cancelar la descarga',
@@ -113,12 +114,35 @@ Future<void> showItemMenu(
               () => account.downloads.add(item),
             ),
           },
+          if (item.channel case final channel? when !item.mine)
+            option(
+              Icons.account_circle_outlined,
+              'Ver el canal de ${channel.name}',
+              () => openChannel(context, account, channel),
+            ),
+          if (!item.mine) ...[
+            option(
+              Icons.info_outline,
+              'Detalles y licencia',
+              () => showDetails(context, account, item),
+            ),
+            option(Icons.flag_outlined, 'Denunciar', () => showReport(context, account, item)),
+          ],
           const SizedBox(height: 8),
         ],
       ),
     );
   },
 );
+
+Future<void> _download(BuildContext context, Account account, Media item) async {
+  if (!item.mine && !item.favorite) {
+    // Lo ajeno que no está guardado en ningún lado se limpiaría del teléfono.
+    await account.library.setFavorite(item, true);
+    if (context.mounted) say(context, 'Lo descargamos y quedó en tus favoritos.');
+  }
+  await account.downloads.add(item);
+}
 
 Future<void> showAddToPlaylist(
   BuildContext context,

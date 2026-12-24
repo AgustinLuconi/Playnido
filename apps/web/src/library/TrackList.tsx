@@ -35,7 +35,8 @@ function Track({ item, list, onMenu }: { item: MediaItem; list: MediaItem[]; onM
   const player = usePlayer()
   const isCurrent = player.current?.id === item.id
   const isReady = item.status === 'ready'
-  const detail = [item.artist, item.album].filter(Boolean).join(', ')
+  const by = item.mine ? null : item.channel?.name
+  const detail = [...new Set([item.artist, item.album, by])].filter(Boolean).join(', ')
 
   return (
     <li className="flex items-center border-b border-line">
@@ -59,6 +60,9 @@ function Track({ item, list, onMenu }: { item: MediaItem; list: MediaItem[]; onM
           )}
           {item.status === 'failed' && (
             <span className="block text-sm text-alert">{item.error}</span>
+          )}
+          {item.status === 'removed' && (
+            <span className="block text-sm text-alert">Dado de baja</span>
           )}
           {isReady && detail && <span className="block truncate text-sm text-soft">{detail}</span>}
         </span>

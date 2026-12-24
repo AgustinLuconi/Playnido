@@ -12,12 +12,13 @@ from app.models import Invite, User, UserSession
 from .conftest import PASSWORD
 
 
-def body(invite: str, **changes: str) -> dict[str, str]:
+def body(invite: str, **changes: str) -> dict[str, object]:
     return {
         "invite": invite,
         "name": "Ana",
         "email": "ana@test.com",
         "password": PASSWORD,
+        "accepts_terms": True,
         **changes,
     }
 

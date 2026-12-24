@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import PurePosixPath
 
 from sqlalchemy import delete, func, select
@@ -66,6 +66,18 @@ def used_bytes(db: Session, owner_id: uuid.UUID) -> int:
     return int(sources or 0) + int(renditions or 0)
 
 
+def quota_mb(user: User, settings: Settings) -> int:
+    return settings.user_quota_mb if user.quota_mb is None else user.quota_mb
+
+
+def total_bytes(db: Session) -> int:
+    sources = select(func.coalesce(func.sum(MediaItem.source_bytes), 0)).where(
+        MediaItem.source_key.is_not(None)
+    )
+    renditions = select(func.coalesce(func.sum(Rendition.size_bytes), 0))
+    return int(db.scalar(sources) or 0) + int(db.scalar(renditions) or 0)
+
+
 def start_upload(
     db: Session, storage: Storage, settings: Settings, owner: User, *, filename: str, size: int
 ) -> tuple[MediaItem, UploadTarget]:
@@ -82,8 +94,18 @@ def start_upload(
         raise LibraryError(f"El archivo supera los {limit} MB.")
     # Bloquea al usuario para que dos subidas a la vez no pasen juntas el límite de espacio.
     db.execute(select(User.id).where(User.id == owner.id).with_for_update())
-    if used_bytes(db, owner.id) + size > settings.user_quota_mb * MB:
+    if used_bytes(db, owner.id) + size > quota_mb(owner, settings) * MB:
         raise LibraryError("No te queda espacio. Borrá algo para poder subir más.")
+    since = datetime.now(UTC) - timedelta(days=1)
+    today = db.scalar(
+        select(func.count()).where(MediaItem.owner_id == owner.id, MediaItem.created_at > since)
+    )
+    if (today or 0) >= settings.max_uploads_per_day:
+        raise LibraryError(
+            f"Llegaste a las {settings.max_uploads_per_day} subidas de hoy. Seguí mañana."
+        )
+    if settings.total_storage_mb and total_bytes(db) + size > settings.total_storage_mb * MB:
+        raise LibraryError("Ya no queda espacio en el servidor. Avisale a quien lo administra.")
 
     item_id = uuid.uuid4()
     item = MediaItem(
@@ -129,7 +151,7 @@ def get_owned(db: Session, owner: User, item_id: uuid.UUID) -> MediaItem | None:
     return db.scalar(
         select(MediaItem)
         .where(MediaItem.id == item_id, MediaItem.owner_id == owner.id)
-        .options(selectinload(MediaItem.renditions))
+        .options(selectinload(MediaItem.renditions), selectinload(MediaItem.owner))
     )
 
 

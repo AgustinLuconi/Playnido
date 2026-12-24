@@ -23,6 +23,16 @@ const item = (
   status,
   error: null,
   cover_url: null,
+  visibility: 'private',
+  mine: true,
+  channel: null,
+  published_at: null,
+  description: null,
+  license: null,
+  license_author: null,
+  license_source_url: null,
+  removal_reason: null,
+  claim: null,
 })
 
 const items = [
@@ -204,4 +214,26 @@ it('repetir todo vuelve al primero', async () => {
   await click('Sin repetir')
   await act(async () => fireEvent.ended(audio()))
   expect(audio().src).toContain('/archivo/a')
+})
+
+it('reproduce lo publicado por otras personas sin tenerlo en la biblioteca', async () => {
+  const foreign = { ...item('ajeno'), mine: false }
+  const Play = () => {
+    const player = usePlayer()
+    return <button onClick={() => player.play([foreign], foreign)}>ajeno</button>
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PlayerProvider items={[]} signedIn={false}>
+        <Play />
+        <PlayerBar />
+      </PlayerProvider>
+    </QueryClientProvider>,
+  )
+  await act(async () => fireEvent.click(screen.getByText('ajeno')))
+  expect(playUrl).toHaveBeenCalledWith('ajeno')
+  expect(screen.getByRole('link', { name: 'Tema ajeno' })).toHaveAttribute('href', '/ver/ajeno')
+  // Sin cuenta no se guarda el historial.
+  await act(async () => fireEvent.ended(audio()))
+  expect(addPlay).not.toHaveBeenCalled()
 })

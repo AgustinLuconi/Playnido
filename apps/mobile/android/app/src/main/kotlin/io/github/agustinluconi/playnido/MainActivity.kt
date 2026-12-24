@@ -20,8 +20,6 @@ import io.flutter.plugin.common.MethodChannel
 /** Lo que Flutter no trae: la ventana flotante y el aviso de que se sacaron los auriculares. */
 class MainActivity : AudioServiceActivity() {
     private var channel: MethodChannel? = null
-    private var floatOnLeave = false
-    private var ratio = Rational(16, 9)
 
     private val canFloat: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
@@ -35,11 +33,11 @@ class MainActivity : AudioServiceActivity() {
                     "preparar" -> {
                         floatOnLeave = call.argument<Boolean>("automatico") ?: false
                         ratio = ratioOf(call.argument<Int>("ancho") ?: 0, call.argument<Int>("alto") ?: 0)
-                        if (canFloat) setPictureInPictureParams(params())
+                        prepareToFloat()
                         result.success(null)
                     }
                     "flotar" -> {
-                        if (canFloat) enterPictureInPictureMode(params())
+                        if (canFloat && !isFinishing) enterPictureInPictureMode(params())
                         result.success(null)
                     }
                     else -> result.notImplemented()
@@ -47,6 +45,17 @@ class MainActivity : AudioServiceActivity() {
             }
         }
         Headphones.watch(applicationContext, flutterEngine)
+    }
+
+    /** Al volver a abrir la app la pantalla es otra, y Android no sabe lo que se le dijo a la anterior. */
+    override fun onStart() {
+        super.onStart()
+        prepareToFloat()
+    }
+
+    /** Con la pantalla ya cerrada no hay nada que preparar, aunque la música siga. */
+    private fun prepareToFloat() {
+        if (canFloat && !isFinishing && !isDestroyed) setPictureInPictureParams(params())
     }
 
     /** Android solo acepta ventanas entre 1:2,39 y 2,39:1. */
@@ -81,6 +90,12 @@ class MainActivity : AudioServiceActivity() {
         if (!floating && !lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             channel?.invokeMethod("cerrada", null)
         }
+    }
+
+    /** Dura más que la pantalla, igual que la música. */
+    private companion object {
+        var floatOnLeave = false
+        var ratio = Rational(16, 9)
     }
 }
 

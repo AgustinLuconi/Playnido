@@ -130,4 +130,32 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Sin conexión'), findsOneWidget);
   });
+
+  testWidgets('explora, sigue un canal y descarga algo de otra persona', (tester) async {
+    await open(tester);
+    server.public = [foreign('x'), foreign('y')];
+    await tapAndWait(tester, find.text('Explorar'));
+    expect(find.text('Tema x'), findsOneWidget);
+    expect(find.text('Tema y'), findsOneWidget); // Vino en la segunda página.
+    await tapAndWait(tester, find.text('Tema y'));
+    expect(phone.account.player.current!.id, 'y');
+
+    await tapAndWait(tester, find.byTooltip('Más opciones para Tema x'));
+    await tapAndWait(tester, find.text('Descargar'));
+    expect(server.sent('PUT /api/media/x/favorite'), hasLength(1));
+    expect(phone.account.library.favorites.single.id, 'x');
+    expect(phone.account.library.music.map((item) => item.id), isNot(contains('x')));
+
+    await tapAndWait(tester, find.byTooltip('Más opciones para Tema x'));
+    await tapAndWait(tester, find.text('Detalles y licencia'));
+    expect(find.textContaining('De Eva Gómez, con licencia Creative Commons BY'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await advance(tester);
+
+    await tapAndWait(tester, find.byTooltip('Más opciones para Tema x'));
+    await tapAndWait(tester, find.text('Ver el canal de Eva de Uco'));
+    expect(find.text('@eva, 3 seguidores'), findsOneWidget);
+    await tapAndWait(tester, find.text('Seguir'));
+    expect(find.text('Siguiendo'), findsOneWidget);
+  });
 }

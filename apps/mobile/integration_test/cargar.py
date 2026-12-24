@@ -1,4 +1,7 @@
-"""Sube a un servidor de prueba dos temas y un video hechos con FFmpeg, y espera a que estén."""
+"""Sube a un servidor de prueba temas y un video hechos con FFmpeg, y espera a que estén.
+
+Los de la cuenta de prueba quedan privados. Otra cuenta, la de Eva, publica uno.
+"""
 
 import json
 import os
@@ -6,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+from urllib.parse import parse_qs, urlsplit
 from pathlib import Path
 
 SERVER = os.environ.get("E2E_BASE_URL", "http://localhost:8080")
@@ -35,16 +39,39 @@ def ffmpeg(*arguments: str) -> None:
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *arguments], check=True)
 
 
-login = {"email": os.environ["E2E_EMAIL"], "password": os.environ["E2E_PASSWORD"]}
-headers["Authorization"] = f"Bearer {request('POST', '/api/auth/token', login)['token']}"
+def enter(email: str) -> None:
+    login = {"email": email, "password": os.environ["E2E_PASSWORD"]}
+    headers.clear()
+    headers["Authorization"] = f"Bearer {request('POST', '/api/auth/token', login)['token']}"
+
+
+def song(folder: str, name: str, tone: int) -> None:
+    path = Path(folder, f"{name}.mp3")
+    ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180",
+           "-metadata", f"title={name}", "-metadata", "artist=Prueba", str(path))
+    upload(path)
+
+
+def wait_until_ready() -> list[dict[str, str]]:
+    for _ in range(120):
+        items = request("GET", "/api/media")["items"]
+        states = {item["title"]: item["status"] for item in items}
+        if set(states.values()) == {"ready"}:
+            print("Listo:", ", ".join(states))
+            return items
+        if "failed" in states.values():
+            raise SystemExit(f"Algo no se pudo convertir: {states}")
+        time.sleep(2)
+    raise SystemExit(f"No terminó a tiempo: {states}")
+
+
+enter(os.environ["E2E_EMAIL"])
+invite = parse_qs(urlsplit(request("POST", "/api/invites")["url"]).query)["invitacion"][0]
 
 with tempfile.TemporaryDirectory() as folder:
     # La biblioteca muestra primero lo más nuevo.
     for name, tone in (("Segundo tema", 440), ("Primer tema", 330)):
-        path = Path(folder, f"{name}.mp3")
-        ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180",
-               "-metadata", f"title={name}", "-metadata", "artist=Prueba", str(path))
-        upload(path)
+        song(folder, name, tone)
     video = Path(folder, "Un video.mp4")
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=180",
            "-f", "lavfi", "-i", "sine=frequency=220:duration=180",
@@ -52,13 +79,15 @@ with tempfile.TemporaryDirectory() as folder:
            str(video))
     upload(video)
 
-for _ in range(120):
-    states = {item["title"]: item["status"] for item in request("GET", "/api/media")["items"]}
-    if set(states.values()) == {"ready"}:
-        print("Listo:", ", ".join(states))
-        break
-    if "failed" in states.values():
-        raise SystemExit(f"Algo no se pudo convertir: {states}")
-    time.sleep(2)
-else:
-    raise SystemExit(f"No terminó a tiempo: {states}")
+    wait_until_ready()
+
+    request("POST", "/api/auth/register", {
+        "invite": invite, "accepts_terms": True, "name": "Eva", "email": "eva@test.com",
+        "password": os.environ["E2E_PASSWORD"],
+    })
+    enter("eva@test.com")
+    request("PUT", "/api/channel", {"handle": "eva", "name": "Eva de Uco", "bio": "Valses."})
+    song(folder, "Vals de Eva", 392)
+    request("PUT", f"/api/media/{wait_until_ready()[0]['id']}/publication", {
+        "visibility": "public", "license": "own", "has_rights": True,
+    })

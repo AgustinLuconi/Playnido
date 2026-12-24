@@ -11,6 +11,7 @@ import {
 import { useState, type CSSProperties } from 'react'
 import { Cover } from '../library/Cover.tsx'
 import { formatTime } from '../lib/format.ts'
+import { Link } from '../lib/Link.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 import { QueueDialog } from './QueueDialog.tsx'
 
@@ -44,7 +45,13 @@ export function PlayerBar() {
         <div className="flex min-w-0 items-center gap-3">
           <Cover item={current} className="size-12 shrink-0" />
           <div className="min-w-0">
-            <p className="truncate leading-tight font-semibold">{current.title}</p>
+            <Link
+              to={`/ver/${current.id}`}
+              onNavigate={() => player.setExpanded(false)}
+              className="block truncate leading-tight font-semibold hover:underline"
+            >
+              {current.title}
+            </Link>
             {player.audioOnly && player.canAudioOnly && !player.error ? (
               <p className="text-sm leading-tight text-soft">Solo audio</p>
             ) : player.error ? (

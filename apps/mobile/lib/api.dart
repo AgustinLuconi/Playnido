@@ -76,9 +76,36 @@ class Api {
 
   Future<void> logout() => _request('POST', '/auth/logout');
 
-  Future<List<Media>> library() async {
+  /// Lo propio y lo de otras personas que está en favoritos, listas o historial.
+  Future<({List<Media> items, List<Media> saved})> library() async {
     final json = await _request('GET', '/media') as Map<String, dynamic>;
-    return _list(json['items'], Media.fromJson);
+    return (
+      items: _list(json['items'], Media.fromJson),
+      saved: _list(json['saved'], Media.fromJson),
+    );
+  }
+
+  /// Lo publicado, de lo más nuevo a lo más viejo.
+  Future<MediaPage> explore({String query = '', String? before}) =>
+      _page('/explore', {'q': query, 'before': ?before});
+
+  Future<Channel> channel(String handle) async => Channel.fromJson(
+    await _request('GET', '/channels/${Uri.encodeComponent(handle)}') as Map<String, dynamic>,
+  );
+
+  Future<MediaPage> channelMedia(String handle, {String? before}) =>
+      _page('/channels/${Uri.encodeComponent(handle)}/media', {'before': ?before});
+
+  Future<void> setFollow(String handle, bool follow) =>
+      _request(follow ? 'PUT' : 'DELETE', '/channels/${Uri.encodeComponent(handle)}/follow');
+
+  Future<void> report(String id, String reason) =>
+      _request('POST', '/media/$id/reports', {'reason': reason});
+
+  Future<MediaPage> _page(String path, Map<String, String> query) async {
+    final url = Uri(path: path, queryParameters: query.isEmpty ? null : query);
+    final json = await _request('GET', '$url') as Map<String, dynamic>;
+    return (items: _list(json['items'], Media.fromJson), next: json['next'] as String?);
   }
 
   Future<List<Playlist>> playlists() async =>

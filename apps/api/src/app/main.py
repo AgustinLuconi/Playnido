@@ -4,24 +4,46 @@ import uuid
 from typing import Annotated
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
-from app import accounts, library, playlists
+from app import (
+    accounts,
+    channel_routes,
+    channels,
+    library,
+    moderation,
+    moderation_routes,
+    playlists,
+)
 from app.config import Settings, get_settings
-from app.db import get_db
+from app.deps import (
+    COOKIE,
+    Config,
+    CurrentUser,
+    Db,
+    Files,
+    OwnedItem,
+    OwnedPlaylist,
+    Viewable,
+    admin_user,
+    client_ip,
+    limit,
+    session_token,
+    show,
+)
 from app.hls import PLAYLIST_TYPE, master_playlist, media_playlist
-from app.models import MediaItem, Playlist, RenditionKind, Role, User
+from app.models import Playlist, RenditionKind, User
 from app.schemas import (
+    ConfigOut,
     HistoryEntryOut,
     InviteOut,
     LibraryOut,
     LoginIn,
-    MediaOut,
     MediaPatch,
     PlaylistIn,
     PlaylistItemIn,
@@ -35,9 +57,7 @@ from app.schemas import (
     UploadOut,
     UserOut,
 )
-from app.storage import LocalStorage, Storage, get_storage
-
-COOKIE = "session"
+from app.storage import LocalStorage, Storage
 
 settings = get_settings()
 app = FastAPI(
@@ -47,9 +67,8 @@ app = FastAPI(
     openapi_url=None if settings.environment == "production" else "/openapi.json",
 )
 
-Db = Annotated[Session, Depends(get_db)]
-Config = Annotated[Settings, Depends(get_settings)]
-Files = Annotated[Storage, Depends(get_storage)]
+app.include_router(channel_routes.router)
+app.include_router(moderation_routes.router)
 
 
 @app.middleware("http")
@@ -67,41 +86,6 @@ async def protect(request: Request, call_next: RequestResponseEndpoint) -> Respo
     return response
 
 
-def session_token(request: Request) -> str | None:
-    """La app manda la sesión en una cabecera; la web, en una cookie."""
-    scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() == "bearer" and token:
-        return token
-    return request.cookies.get(COOKIE)
-
-
-def current_user(request: Request, db: Db) -> User:
-    token = session_token(request)
-    user = accounts.user_for_token(db, token) if token else None
-    if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Iniciá sesión para seguir.")
-    return user
-
-
-CurrentUser = Annotated[User, Depends(current_user)]
-
-
-def admin_user(user: CurrentUser) -> User:
-    if user.role != Role.ADMIN:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Solo para administradores.")
-    return user
-
-
-def owned_item(item_id: uuid.UUID, db: Db, user: CurrentUser) -> MediaItem:
-    item = library.get_owned(db, user, item_id)
-    if item is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No lo encontramos. Puede que ya no exista.")
-    return item
-
-
-OwnedItem = Annotated[MediaItem, Depends(owned_item)]
-
-
 def _set_cookie(response: Response, token: str) -> None:
     response.set_cookie(
         COOKIE,
@@ -114,40 +98,9 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
-def owned_playlist(playlist_id: uuid.UUID, db: Db, user: CurrentUser) -> Playlist:
-    playlist = playlists.get_owned(db, user, playlist_id)
-    if playlist is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "No encontramos esa lista.")
-    return playlist
-
-
-OwnedPlaylist = Annotated[Playlist, Depends(owned_playlist)]
-
-
 def _playlist_out(playlist: Playlist) -> PlaylistOut:
     return PlaylistOut(
         id=playlist.id, name=playlist.name, item_ids=[e.item_id for e in playlist.entries]
-    )
-
-
-def _media_out(
-    item: MediaItem, storage: Storage, position: float = 0, favorite: bool = False
-) -> MediaOut:
-    return MediaOut(
-        id=item.id,
-        kind=item.kind,
-        title=item.title,
-        artist=item.artist,
-        album=item.album,
-        duration_seconds=item.duration_seconds,
-        status=item.status,
-        progress=item.progress,
-        position_seconds=position,
-        favorite=favorite,
-        visibility=item.visibility,
-        error=item.error,
-        cover_url=storage.play_url(item.cover_key, "image/jpeg") if item.cover_key else None,
-        created_at=item.created_at,
     )
 
 
@@ -157,11 +110,21 @@ def health(db: Db) -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/api/config")
+def public_config(config: Config) -> ConfigOut:
+    return ConfigOut(open_registration=config.open_registration, contact_email=config.contact_email)
+
+
 # --- Cuentas ---
 
 
 @app.post("/api/auth/register", status_code=201)
-def register(body: RegisterIn, response: Response, db: Db, config: Config) -> UserOut:
+def register(
+    body: RegisterIn, request: Request, response: Response, db: Db, config: Config
+) -> UserOut:
+    limit(db, "registro", client_ip(request), config.max_registrations_per_hour)
+    if body.invite is None and not config.open_registration:
+        raise HTTPException(403, "Por ahora hace falta una invitación para crear una cuenta.")
     try:
         user = accounts.register(
             db, code=body.invite, email=body.email, name=body.name, password=body.password
@@ -173,9 +136,10 @@ def register(body: RegisterIn, response: Response, db: Db, config: Config) -> Us
 
 
 def _login(body: LoginIn, request: Request, db: Session, config: Settings) -> User:
-    ip = request.client.host if request.client else "desconocida"
     try:
-        user = accounts.login(db, config, email=body.email, password=body.password, ip=ip)
+        user = accounts.login(
+            db, config, email=body.email, password=body.password, ip=client_ip(request)
+        )
     except accounts.TooManyAttemptsError as error:
         raise HTTPException(429, str(error)) from error
     if user is None:
@@ -222,15 +186,11 @@ def create_invite(db: Db, config: Config, admin: Annotated[User, Depends(admin_u
 
 @app.get("/api/media")
 def list_media(db: Db, storage: Files, config: Config, user: CurrentUser) -> LibraryOut:
-    positions = library.positions(db, user)
-    favorites = library.favorites(db, user)
     return LibraryOut(
-        items=[
-            _media_out(item, storage, positions.get(item.id, 0), item.id in favorites)
-            for item in library.list_items(db, user)
-        ],
+        items=show(db, storage, user, library.list_items(db, user), moderation.notices(db, user)),
+        saved=show(db, storage, user, channels.list_saved(db, user)),
         used_bytes=library.used_bytes(db, user.id),
-        quota_bytes=config.user_quota_mb * library.MB,
+        quota_bytes=library.quota_mb(user, config) * library.MB,
     )
 
 
@@ -256,7 +216,7 @@ def finish_upload(item: OwnedItem, db: Db, storage: Files) -> None:
 
 
 @app.get("/api/media/{item_id}/play")
-def play(item: OwnedItem, storage: Files) -> PlayOut:
+def play(item: Viewable, storage: Files) -> PlayOut:
     if files := library.renditions(item, RenditionKind.AUDIO):
         return PlayOut(type="file", url=storage.play_url(files[0].key, files[0].content_type))
     if library.renditions(item, RenditionKind.HLS_VIDEO):
@@ -271,7 +231,7 @@ def play(item: OwnedItem, storage: Files) -> PlayOut:
 
 
 @app.get("/api/media/{item_id}/hls/{name}.m3u8")
-def hls_playlist(name: str, item: OwnedItem, storage: Files) -> Response:
+def hls_playlist(name: str, item: Viewable, storage: Files) -> Response:
     videos = library.renditions(item, RenditionKind.HLS_VIDEO)
     audios = library.renditions(item, RenditionKind.HLS_AUDIO)
     if name == "master" and videos:
@@ -285,22 +245,22 @@ def hls_playlist(name: str, item: OwnedItem, storage: Files) -> Response:
 
 
 @app.put("/api/media/{item_id}/position", status_code=204)
-def save_position(body: PositionIn, item: OwnedItem, db: Db, user: CurrentUser) -> None:
+def save_position(body: PositionIn, item: Viewable, db: Db, user: CurrentUser) -> None:
     library.save_position(db, user, item, body.seconds)
 
 
 @app.put("/api/media/{item_id}/favorite", status_code=204)
-def add_favorite(item: OwnedItem, db: Db, user: CurrentUser) -> None:
+def add_favorite(item: Viewable, db: Db, user: CurrentUser) -> None:
     library.set_favorite(db, user, item, True)
 
 
 @app.delete("/api/media/{item_id}/favorite", status_code=204)
-def remove_favorite(item: OwnedItem, db: Db, user: CurrentUser) -> None:
+def remove_favorite(item: Viewable, db: Db, user: CurrentUser) -> None:
     library.set_favorite(db, user, item, False)
 
 
 @app.post("/api/media/{item_id}/plays", status_code=204)
-def add_play(item: OwnedItem, db: Db, user: CurrentUser) -> None:
+def add_play(item: Viewable, db: Db, user: CurrentUser) -> None:
     library.add_play(db, user, item)
 
 
@@ -369,7 +329,7 @@ def delete_playlist(playlist: OwnedPlaylist, db: Db) -> None:
 def add_to_playlist(
     body: PlaylistItemIn, playlist: OwnedPlaylist, db: Db, user: CurrentUser
 ) -> None:
-    if library.get_owned(db, user, body.item_id) is None:
+    if channels.get_viewable(db, user, body.item_id) is None:
         raise HTTPException(404, "No lo encontramos. Puede que ya no exista.")
     try:
         playlists.add(db, playlist, body.item_id)

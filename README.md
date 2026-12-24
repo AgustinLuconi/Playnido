@@ -1,6 +1,6 @@
 # Playnido
 
-Tu música y tus videos en un solo lugar, sin anuncios. Cada persona sube lo suyo, lo escucha desde cualquier navegador y, más adelante, publica lo que quiera.
+Tu música y tus videos en un solo lugar, sin anuncios. Cada persona sube lo suyo, lo escucha desde donde quiera y publica en su canal lo que quiera compartir.
 
 Solo usa contenido propio, de licencia libre o subido por sus usuarios.
 
@@ -14,6 +14,24 @@ docker compose exec api media crear-admin --email vos@ejemplo.com --nombre "Tu n
 ```
 
 Abrí http://localhost:8080 y entrá con esa cuenta. Desde **Invitar** sacás enlaces para que otras personas creen la suya.
+
+## Publicar
+
+Todo lo que se sube es privado. Para compartirlo hay que crear un canal, elegir quién lo ve (**Con enlace** o **Público**), decir de quién es y confirmar que se puede publicar. Lo público se ve en **Explorar** sin cuenta.
+
+- **Denuncias y reclamos:** cualquiera con cuenta denuncia, y un reclamo de derechos no pide cuenta. Llegan a **Moderación**, donde decide una persona. A quien lo subió le llega el motivo y puede contestar un reclamo una vez.
+- **Cuentas:** desde Moderación también se cambia el espacio de cada una o se bloquea.
+- **Registro:** hace falta una invitación. Se abre a todos con `APP_OPEN_REGISTRATION=true`.
+
+Los términos y la política de privacidad son un borrador que describe lo que hace la app. Antes de abrir el registro los tiene que revisar un abogado.
+
+Para arrancar con contenido libre de Wikimedia Commons:
+
+```bash
+docker compose exec api media importar-catalogo
+```
+
+La lista está en `apps/api/src/app/catalogo.json`. Al importar se lee la licencia y el autor de cada archivo en Commons: entra solo lo que es CC0, CC BY o CC BY-SA, con su crédito, y lo demás se saltea y se avisa.
 
 ## La app Android
 
@@ -34,7 +52,7 @@ Con la app se escucha con la pantalla apagada, se maneja desde la pantalla bloqu
 1. La web pide permiso para subir y manda el archivo directo al almacenamiento, con un enlace firmado que vence.
 2. La API lo anota en una cola dentro de PostgreSQL.
 3. El proceso `media worker` lo convierte con FFmpeg. La música en MP3 o AAC queda con su calidad original y lo demás pasa a AAC de 256 kbps. Los videos quedan en 720p y 480p, con el sonido aparte, en HLS. Después borra el original.
-4. Al reproducir, la API revisa que sea tuyo y devuelve otro enlace firmado. En los videos el navegador elige la calidad según la conexión, y en solo audio baja nada más que el sonido.
+4. Al reproducir, la API revisa que puedas verlo y devuelve otro enlace firmado. En los videos el navegador elige la calidad según la conexión, y en solo audio baja nada más que el sonido.
 
 | Carpeta | Qué hay |
 | --- | --- |
@@ -94,5 +112,5 @@ El nombre de la app está en `apps/web/src/brand.ts`, `apps/mobile/lib/brand.dar
 - [x] 2. Video, calidades y pasar a solo audio
 - [x] 3. Listas, cola, favoritos, historial y búsqueda
 - [x] 4. App Android: pantalla bloqueada, descargas y video flotante
-- [ ] 5. Publicar, canales, reclamos, moderación y catálogo libre
+- [x] 5. Publicar, canales, reclamos, moderación y catálogo libre
 - [ ] 6. Recomendaciones y letras

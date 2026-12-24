@@ -32,6 +32,7 @@ def create_user(db: Session, *, email: str, name: str, password: str, role: Role
         name=name.strip(),
         password_hash=hash_password(password),
         role=role,
+        terms_accepted_at=datetime.now(UTC),
     )
     db.add(user)
     try:
@@ -56,7 +57,15 @@ def create_invite(
     return f"{settings.web_url.rstrip('/')}/registro?invitacion={code}", invite
 
 
-def register(db: Session, *, code: str, email: str, name: str, password: str) -> User:
+def register(db: Session, *, code: str | None, email: str, name: str, password: str) -> User:
+    if code is not None:
+        _use_invite(db, code)
+    user = create_user(db, email=email, name=name, password=password, role=Role.USER)
+    db.commit()
+    return user
+
+
+def _use_invite(db: Session, code: str) -> None:
     # Marcarla como usada en un solo UPDATE evita que dos registros usen la misma invitación.
     used = db.execute(
         update(Invite)
@@ -71,9 +80,6 @@ def register(db: Session, *, code: str, email: str, name: str, password: str) ->
     if used is None:
         db.rollback()
         raise AccountError("La invitación no es válida o ya venció. Pedí una nueva.")
-    user = create_user(db, email=email, name=name, password=password, role=Role.USER)
-    db.commit()
-    return user
 
 
 def login(db: Session, settings: Settings, *, email: str, password: str, ip: str) -> User | None:

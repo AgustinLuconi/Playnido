@@ -12,6 +12,7 @@ from pathlib import Path
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import limits
 from app.accounts import purge_expired
 from app.config import Settings
 from app.converter import (
@@ -244,6 +245,7 @@ def run_once(sessions: sessionmaker[Session], storage: Storage, settings: Settin
 def clean_up(db: Session, storage: Storage, settings: Settings) -> None:
     """Borra sesiones vencidas y subidas que quedaron a medias hace más de un día."""
     purge_expired(db, settings)
+    limits.purge(db)
     limit = datetime.now(UTC) - timedelta(days=1)
     abandoned = db.scalars(
         select(MediaItem).where(
