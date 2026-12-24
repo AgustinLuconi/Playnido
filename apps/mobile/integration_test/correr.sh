@@ -24,8 +24,9 @@ atender() {
     apagar) adb shell input keyevent KEYCODE_SLEEP; sleep 2; revisar_sesion ;;
     prender) adb shell input keyevent KEYCODE_WAKEUP; sleep 3 ;;
     desbloquear) adb shell wm dismiss-keyguard ;;
-    "abrir avisos") adb shell input swipe 360 5 360 1300 500; sleep 3 ;;
-    "cerrar avisos") adb shell input keyevent KEYCODE_BACK ;;
+    "abrir avisos") adb shell cmd statusbar expand-notifications; sleep 3 ;;
+    "cerrar avisos") adb shell cmd statusbar collapse; sleep 1 ;;
+    atras) adb shell input keyevent KEYCODE_BACK; sleep 2 ;;
     pausa) adb shell cmd media_session dispatch pause ;;
     sigue) adb shell cmd media_session dispatch play ;;
     inicio) adb shell input keyevent KEYCODE_HOME ;;
