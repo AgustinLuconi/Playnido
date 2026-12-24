@@ -88,6 +88,10 @@ with tempfile.TemporaryDirectory() as folder:
     enter("eva@test.com")
     request("PUT", "/api/channel", {"handle": "eva", "name": "Eva de Uco", "bio": "Valses."})
     song(folder, "Vals de Eva", 392)
-    request("PUT", f"/api/media/{wait_until_ready()[0]['id']}/publication", {
+    vals = wait_until_ready()[0]["id"]
+    request("PUT", f"/api/media/{vals}/lyrics", {
+        "text": "[00:00.00]El vals de Eva\n[01:00.00]da vueltas en el patio\n[02:00.00]y vuelve",
+    })
+    request("PUT", f"/api/media/{vals}/publication", {
         "visibility": "public", "license": "own", "has_rights": True,
     })

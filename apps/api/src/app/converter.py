@@ -49,6 +49,7 @@ class SourceInfo:
     title: str | None
     artist: str | None
     album: str | None
+    lyrics: str | None
 
 
 @dataclass(frozen=True)
@@ -134,6 +135,19 @@ def _run_with_progress(
             raise ConversionError("No pudimos leer el archivo. Puede estar dañado.")
 
 
+LYRICS_LIMIT = 20_000
+
+
+def _lyrics(tags: dict[str, Any]) -> str | None:
+    """La letra que traen algunos archivos. El nombre cambia según el formato y el idioma."""
+    for name, value in sorted(tags.items()):
+        if name.split("-")[0] in ("lyrics", "unsyncedlyrics", "syncedlyrics"):
+            text = str(value).replace("\x00", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+            if text:
+                return text[:LYRICS_LIMIT]
+    return None
+
+
 def _tag(tags: dict[str, Any], name: str) -> str | None:
     value = str(tags.get(name) or "").replace("\x00", "").strip()
     return value[:200] or None
@@ -171,6 +185,7 @@ def probe(source: Path, settings: Settings) -> SourceInfo:
         title=_tag(tags, "title"),
         artist=_tag(tags, "artist"),
         album=_tag(tags, "album"),
+        lyrics=_lyrics(tags),
     )
 
 

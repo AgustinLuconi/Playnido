@@ -1,6 +1,7 @@
 import {
   ListMusic,
   LoaderCircle,
+  MicVocal,
   MonitorPlay,
   Pause,
   Play,
@@ -8,10 +9,11 @@ import {
   SkipForward,
   Volume2,
 } from 'lucide-react'
-import { useState, type CSSProperties } from 'react'
+import { useCallback, useState, type CSSProperties } from 'react'
 import { Cover } from '../library/Cover.tsx'
 import { formatTime } from '../lib/format.ts'
 import { Link } from '../lib/Link.tsx'
+import { LyricsPanel } from './LyricsPanel.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 import { QueueDialog } from './QueueDialog.tsx'
 
@@ -21,6 +23,8 @@ const fill = (value: number, max: number) =>
 export function PlayerBar() {
   const player = usePlayer()
   const [showQueue, setShowQueue] = useState(false)
+  const [showLyrics, setShowLyrics] = useState(false)
+  const closeLyrics = useCallback(() => setShowLyrics(false), [])
   const { current, duration, time } = player
   if (!current) return null
   const position = Math.min(time, duration)
@@ -37,6 +41,8 @@ export function PlayerBar() {
   )
 
   return (
+    <>
+      {showLyrics && current.has_lyrics && <LyricsPanel item={current} onClose={closeLyrics} />}
     <section
       aria-label="Reproductor"
       className="fixed inset-x-0 bottom-0 z-10 border-t border-line bg-lift pb-[env(safe-area-inset-bottom)]"
@@ -47,7 +53,10 @@ export function PlayerBar() {
           <div className="min-w-0">
             <Link
               to={`/ver/${current.id}`}
-              onNavigate={() => player.setExpanded(false)}
+              onNavigate={() => {
+                player.setExpanded(false)
+                closeLyrics()
+              }}
               className="block truncate leading-tight font-semibold hover:underline"
             >
               {current.title}
@@ -135,6 +144,18 @@ export function PlayerBar() {
             onChange={(event) => player.seek(Number(event.target.value))}
           />
           <span>{formatTime(duration)}</span>
+          {current.has_lyrics && (
+            <button
+              type="button"
+              className="btn-icon -my-2 -mr-3"
+              aria-label="Letra"
+              aria-pressed={showLyrics}
+              title="Letra"
+              onClick={() => setShowLyrics(!showLyrics)}
+            >
+              <MicVocal className={`size-5 ${showLyrics ? 'text-teal' : ''}`} />
+            </button>
+          )}
           <button
             type="button"
             className="btn-icon -my-2 -mr-3"
@@ -148,5 +169,6 @@ export function PlayerBar() {
       </div>
       {showQueue && <QueueDialog onClose={() => setShowQueue(false)} />}
     </section>
+    </>
   )
 }

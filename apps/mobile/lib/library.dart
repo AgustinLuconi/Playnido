@@ -27,6 +27,7 @@ class Library extends ChangeNotifier {
   final _seen = <String, Media>{};
   List<Playlist> playlists = [];
   List<String> _history = [];
+  bool _autoplay = true;
   bool offline = false;
   bool loaded = false;
   String? error;
@@ -92,6 +93,7 @@ class Library extends ChangeNotifier {
         for (final json in playlists) Playlist.fromJson(json as Map<String, dynamic>),
       ];
       _history = history.cast<String>();
+      _autoplay = saved['seguir'] as bool? ?? true;
       loaded = true;
     }
     _changed();
@@ -220,6 +222,25 @@ class Library extends ChangeNotifier {
 
   // --- Lo que se escucha ---
 
+  /// Si al terminar la cola sigue con cosas parecidas.
+  bool get autoplay => _autoplay;
+  set autoplay(bool value) {
+    _autoplay = value;
+    _save();
+    _changed();
+  }
+
+  /// Con qué seguir después de [id]. Vacío si no se puede saber.
+  Future<List<Media>> related(String id) async {
+    try {
+      final found = await _api.related(id);
+      see(found);
+      return found;
+    } on ApiException {
+      return [];
+    }
+  }
+
   void savePosition(String id, double seconds) {
     final item = this[id];
     if (item == null) return;
@@ -282,6 +303,7 @@ class Library extends ChangeNotifier {
     'ajenos': [for (final item in _saved.values) item.toJson()],
     'listas': [for (final list in playlists) list.toJson()],
     'historial': _history,
+    'seguir': _autoplay,
   });
 
   void _savePending() => _write(_pendingFile, {

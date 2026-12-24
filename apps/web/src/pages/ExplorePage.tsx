@@ -5,14 +5,16 @@ import { api, type MediaKind, type User } from '../lib/api.ts'
 import { Link } from '../lib/Link.tsx'
 import { PublicList } from '../publish/PublicList.tsx'
 
-type Filter = 'all' | MediaKind | 'following'
+type Filter = 'you' | 'all' | MediaKind | 'following'
 const FILTERS: { value: Filter; label: string }[] = [
-  { value: 'all', label: 'Todo' },
+  { value: 'you', label: 'Para vos' },
+  { value: 'all', label: 'Lo nuevo' },
   { value: 'audio', label: 'Música' },
   { value: 'video', label: 'Videos' },
   { value: 'following', label: 'Siguiendo' },
 ]
 const EMPTY = {
+  you: 'Por ahora no hay nada nuevo para vos. Mirá todo en “Lo nuevo”.',
   all: 'Todavía no hay nada publicado. Lo tuyo puede ser lo primero.',
   audio: 'Todavía no hay música publicada.',
   video: 'Todavía no hay videos publicados.',
@@ -30,19 +32,21 @@ function useSettled(value: string): string {
 }
 
 export function ExplorePage({ user }: { user: User | null }) {
-  const [filter, setFilter] = useState<Filter>('all')
+  const [filter, setFilter] = useState<Filter>(user ? 'you' : 'all')
   const [text, setText] = useState('')
   const q = useSettled(text.trim())
   const following = filter === 'following'
   const results = useInfiniteQuery({
     queryKey: ['explore', filter, q],
-    queryFn: ({ pageParam }) =>
-      api.explore({
+    queryFn: async ({ pageParam }) => {
+      if (filter === 'you' && !q) return { items: await api.recommendations(), next: null }
+      return api.explore({
         q,
         kind: filter === 'audio' || filter === 'video' ? filter : null,
         following,
         before: pageParam,
-      }),
+      })
+    },
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next,
     placeholderData: keepPreviousData,
@@ -70,7 +74,7 @@ export function ExplorePage({ user }: { user: User | null }) {
         />
       </label>
       <div role="group" aria-label="Mostrar" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
-        {FILTERS.filter(({ value }) => user || value !== 'following').map(({ value, label }) => (
+        {FILTERS.filter(({ value }) => user || (value !== 'following' && value !== 'you')).map(({ value, label }) => (
           <button
             key={value}
             type="button"

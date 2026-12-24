@@ -135,6 +135,9 @@ void main() {
     await open(tester);
     server.public = [foreign('x'), foreign('y')];
     await tapAndWait(tester, find.text('Explorar'));
+    expect(server.sent('GET /api/recommendations'), hasLength(1));
+    expect(find.text('Tema x'), findsOneWidget);
+    await tapAndWait(tester, find.text('Lo nuevo'));
     expect(find.text('Tema x'), findsOneWidget);
     expect(find.text('Tema y'), findsOneWidget); // Vino en la segunda página.
     await tapAndWait(tester, find.text('Tema y'));
@@ -157,5 +160,25 @@ void main() {
     expect(find.text('@eva, 3 seguidores'), findsOneWidget);
     await tapAndWait(tester, find.text('Seguir'));
     expect(find.text('Siguiendo'), findsOneWidget);
+  });
+
+  testWidgets('la letra acompaña y tocar una línea lleva ahí', (tester) async {
+    await open(tester);
+    server.items = [
+      {...song('a'), 'has_lyrics': true},
+      song('b'),
+    ];
+    await tester.runAsync(phone.account.library.refresh);
+    await tester.pump();
+    await tapAndWait(tester, find.text('Tema a'));
+    await tapAndWait(tester, find.text('Tema a').last);
+    await tapAndWait(tester, find.byTooltip('Letra'));
+    await tapAndWait(tester, find.text('Dos'));
+    expect(phone.account.player.position.value, const Duration(seconds: 20));
+    await tapAndWait(tester, find.byTooltip('Cerrar la letra'));
+    expect(find.text('Dos'), findsNothing);
+    // Lo que no tiene letra no muestra el botón.
+    await tapAndWait(tester, find.byTooltip('Siguiente').last);
+    expect(find.byTooltip('Letra'), findsNothing);
   });
 }

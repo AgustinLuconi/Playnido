@@ -86,8 +86,19 @@ class Api {
   }
 
   /// Lo publicado, de lo más nuevo a lo más viejo.
-  Future<MediaPage> explore({String query = '', String? before}) =>
-      _page('/explore', {'q': query, 'before': ?before});
+  Future<MediaPage> explore({String query = '', bool following = false, String? before}) =>
+      _page('/explore', {'q': query, if (following) 'following': 'true', 'before': ?before});
+
+  /// Lo que más le puede gustar a esta cuenta y todavía no escuchó.
+  Future<List<Media>> recommendations() async =>
+      _list(await _request('GET', '/recommendations'), Media.fromJson);
+
+  /// Con qué seguir después de algo: lo más parecido primero.
+  Future<List<Media>> related(String id) async =>
+      _list(await _request('GET', '/media/$id/related'), Media.fromJson);
+
+  Future<String> lyrics(String id) async =>
+      (await _request('GET', '/media/$id/lyrics') as Map<String, dynamic>)['text'] as String;
 
   Future<Channel> channel(String handle) async => Channel.fromJson(
     await _request('GET', '/channels/${Uri.encodeComponent(handle)}') as Map<String, dynamic>,

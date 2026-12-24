@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:playnido/api.dart';
 import 'package:playnido/hls.dart';
 import 'package:playnido/library.dart';
+import 'package:playnido/lyrics.dart';
 import 'package:playnido/models.dart';
 import 'package:playnido/player/queue.dart';
 import 'package:playnido/player/resume.dart';
@@ -105,5 +106,31 @@ void main() {
     expect(search(items, 'perez cancion').single.id, '1');
     expect(search(items, 'nandu').single.id, '1');
     expect(search(items, '  '), isEmpty);
+  });
+
+  group('letras', () {
+    test('lee los tiempos, los repetidos y el desfase', () {
+      final lines = parseLyrics(
+        '[ti:Tema]\n[offset:+500]\n[00:10.50][01:00]Estribillo\n[00:02:00]Uno <00:02.50>dos\n',
+      );
+      expect(lines.map((line) => (line.at!.inMilliseconds, line.text)), [
+        (1500, 'Uno dos'),
+        (10000, 'Estribillo'),
+        (59500, 'Estribillo'),
+      ]);
+      expect([0, 2, 12, 100].map((seconds) => lineAt(lines, Duration(seconds: seconds))), [
+        -1,
+        0,
+        1,
+        2,
+      ]);
+    });
+
+    test('deja el texto común como está', () {
+      final lines = parseLyrics('\nUna\r\n\n[Estribillo]\nDos\n');
+      expect(lines.map((line) => line.text), ['Una', '', '[Estribillo]', 'Dos']);
+      expect(lineAt(lines, const Duration(seconds: 50)), -1);
+      expect(parseLyrics(''), isEmpty);
+    });
   });
 }

@@ -49,6 +49,9 @@ interface Player {
   upcoming: { key: number; item: MediaItem }[]
   shuffled: boolean
   repeat: Repeat
+  /** Si al terminar la cola sigue con cosas parecidas. */
+  autoplay: boolean
+  setAutoplay: (autoplay: boolean) => void
   /** Reproduce `list` empezando por `item`. Sin `item`, desde el principio (o al azar). */
   play: (list: MediaItem[], item?: MediaItem, shuffled?: boolean) => void
   playEntry: (key: number) => void
@@ -77,6 +80,7 @@ export function usePlayer(): Player {
 }
 
 const VOLUME_KEY = 'volumen'
+const AUTOPLAY_KEY = 'seguir'
 const SAVE_EVERY_MS = 10_000
 /** Cuánto hay que escuchar para que quede en el historial. */
 const COUNTS_AFTER_SECONDS = 10
@@ -115,6 +119,8 @@ export function PlayerProvider({
   const listenedRef = useRef({ seconds: 0, last: 0, counted: false })
   const [queue, setQueue] = useState<Queue>(EMPTY)
   const [repeat, setRepeat] = useState<Repeat>('off')
+  const [autoplay, setAutoplayState] = useState(() => localStorage.getItem(AUTOPLAY_KEY) !== 'no')
+  const extendedRef = useRef<number | null>(null)
   const [playing, setPlaying] = useState(false)
   const [loading, setLoading] = useState(false)
   const [time, setTime] = useState(0)
@@ -272,6 +278,32 @@ export function PlayerProvider({
     },
     [current, load],
   )
+
+  // Al llegar a lo último de la cola se agregan cosas parecidas para que no se corte.
+  const lastEntry = queue.index === queue.entries.length - 1 ? currentEntry(queue) : undefined
+  useEffect(() => {
+    if (!autoplay || repeat !== 'off' || !lastEntry || extendedRef.current === lastEntry.key) return
+    extendedRef.current = lastEntry.key
+    api
+      .related(lastEntry.id)
+      .then((found) => {
+        const ids = playable(found).map(({ id }) => id)
+        setQueue((now) => {
+          // Mientras tanto pudo cambiar lo que suena o lo que sigue.
+          if (currentEntry(now) !== lastEntry || now.entries.at(-1) !== lastEntry) return now
+          const queued = new Set(now.entries.map(({ id }) => id))
+          const added = ids.filter((id) => !queued.has(id))
+          return added.length ? insert(now, added, 'last') : now
+        })
+      })
+      .catch(() => undefined) // Sin parecidos, la cola termina como siempre.
+  }, [autoplay, repeat, lastEntry, playable])
+
+  const setAutoplay = useCallback((value: boolean) => {
+    setAutoplayState(value)
+    if (value) extendedRef.current = null
+    localStorage.setItem(AUTOPLAY_KEY, value ? 'si' : 'no')
+  }, [])
 
   const toggle = useCallback(() => {
     const media = mediaRef.current
@@ -435,6 +467,8 @@ export function PlayerProvider({
     upcoming,
     shuffled: queue.shuffled,
     repeat,
+    autoplay,
+    setAutoplay,
     play,
     playEntry,
     enqueue,

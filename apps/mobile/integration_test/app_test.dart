@@ -128,6 +128,14 @@ void main() {
     await untilPlaying('suena lo publicado por otra persona');
     await ask('foto explorar');
 
+    // La letra acompaña a la música.
+    await tap(find.text('Vals de Eva'));
+    await tap(find.byTooltip('Letra'));
+    await tap(find.text('da vueltas en el patio'));
+    await until('la letra lleva a esa parte', () => position() >= 60000);
+    await ask('foto letra');
+    await tap(find.byTooltip('Volver a la biblioteca'));
+
     // Al salir con el botón atrás sigue sonando, y al volver está todo como estaba.
     await ask('atras');
     await until('se va', () => binding.lifecycleState != AppLifecycleState.resumed);

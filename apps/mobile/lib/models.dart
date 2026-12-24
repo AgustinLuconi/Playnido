@@ -63,6 +63,7 @@ class Media {
     this.license,
     this.licenseAuthor,
     this.licenseUrl,
+    this.hasLyrics = false,
   });
 
   factory Media.fromJson(Map<String, dynamic> json) => Media(
@@ -85,6 +86,7 @@ class Media {
     license: json['license'] as String?,
     licenseAuthor: json['license_author'] as String?,
     licenseUrl: json['license_source_url'] as String?,
+    hasLyrics: json['has_lyrics'] as bool? ?? false,
   );
 
   final String id;
@@ -108,6 +110,7 @@ class Media {
 
   /// La página de donde salió, si es de licencia libre.
   final String? licenseUrl;
+  final bool hasLyrics;
 
   bool get isVideo => kind == MediaKind.video;
   bool get isReady => status == 'ready';
@@ -131,6 +134,7 @@ class Media {
     license: license,
     licenseAuthor: licenseAuthor,
     licenseUrl: licenseUrl,
+    hasLyrics: hasLyrics,
   );
 
   Map<String, dynamic> toJson() => {
@@ -151,6 +155,7 @@ class Media {
     'license': license,
     'license_author': licenseAuthor,
     'license_source_url': licenseUrl,
+    'has_lyrics': hasLyrics,
   };
 }
 

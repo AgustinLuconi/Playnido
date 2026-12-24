@@ -47,6 +47,7 @@ export interface MediaItem {
   license: License | null
   license_author: string | null
   license_source_url: string | null
+  has_lyrics: boolean
   /** Por qué se dio de baja, si se dio de baja. */
   removal_reason: string | null
   claim: { id: string; work: string; can_answer: boolean } | null
@@ -245,6 +246,10 @@ export const api = {
     following: boolean
     before: string | null
   }) => request<Page>('GET', `/explore${query(filter)}`),
+  recommendations: () => request<MediaItem[]>('GET', '/recommendations'),
+  related: (id: string) => request<MediaItem[]>('GET', `/media/${id}/related`),
+  lyrics: (id: string) => request<{ text: string }>('GET', `/media/${id}/lyrics`),
+  setLyrics: (id: string, text: string) => request<void>('PUT', `/media/${id}/lyrics`, { text }),
   report: (id: string, reason: ReportReason, details: string) =>
     request<void>('POST', `/media/${id}/reports`, { reason, details }),
   claim: (data: {

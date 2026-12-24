@@ -139,6 +139,7 @@ def show(
                 license_author=item.license_author,
                 license_source_url=item.license_source_url,
                 allows_commercial_use=item.allows_commercial_use,
+                has_lyrics=item.has_lyrics,
                 removal_reason=item.removal_reason if mine else None,
                 claim=(
                     ClaimNoticeOut(

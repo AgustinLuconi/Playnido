@@ -44,7 +44,7 @@ class PublishError(Exception):
     pass
 
 
-def _is_public(*levels: Visibility) -> ColumnElement[bool]:
+def is_public(*levels: Visibility) -> ColumnElement[bool]:
     return and_(
         MediaItem.visibility.in_(levels),
         MediaItem.status == MediaStatus.READY,
@@ -54,7 +54,7 @@ def _is_public(*levels: Visibility) -> ColumnElement[bool]:
 
 def get_viewable(db: Session, viewer: User | None, item_id: uuid.UUID) -> MediaItem | None:
     """Lo propio, lo público y lo que tiene enlace. Moderación ve también lo que revisa."""
-    allowed = _is_public(Visibility.PUBLIC, Visibility.UNLISTED)
+    allowed = is_public(Visibility.PUBLIC, Visibility.UNLISTED)
     if viewer is not None:
         allowed = or_(allowed, MediaItem.owner_id == viewer.id)
         if viewer.role == Role.ADMIN:
@@ -82,7 +82,7 @@ def list_saved(db: Session, user: User) -> list[MediaItem]:
             .where(
                 MediaItem.id.in_(select(saved.c.item_id)),
                 MediaItem.owner_id != user.id,
-                _is_public(Visibility.PUBLIC, Visibility.UNLISTED),
+                is_public(Visibility.PUBLIC, Visibility.UNLISTED),
             )
             .options(joinedload(MediaItem.owner))
             .order_by(MediaItem.published_at.desc(), MediaItem.id)
@@ -179,14 +179,14 @@ def followed(db: Session, user: User) -> Sequence[User]:
     ).all()
 
 
-def _plain(column: ColumnElement[str] | str) -> ColumnElement[str]:
+def plain(column: ColumnElement[str] | str) -> ColumnElement[str]:
     return func.unaccent(func.lower(column))
 
 
 def _matching(query: str) -> list[ColumnElement[bool]]:
     """Cada palabra tiene que estar en el título, el artista o el nombre del canal."""
-    text = _plain(func.concat_ws(" ", MediaItem.title, MediaItem.artist, User.name))
-    return [text.contains(_plain(word), autoescape=False) for word in _words(query)]
+    text = plain(func.concat_ws(" ", MediaItem.title, MediaItem.artist, User.name))
+    return [text.contains(plain(word), autoescape=False) for word in _words(query)]
 
 
 def _words(query: str) -> list[str]:
@@ -208,7 +208,7 @@ def list_public(
     found = (
         select(MediaItem)
         .join(User, User.id == MediaItem.owner_id)
-        .where(_is_public(Visibility.PUBLIC), *_matching(query))
+        .where(is_public(Visibility.PUBLIC), *_matching(query))
         .options(joinedload(MediaItem.owner))
         .order_by(MediaItem.published_at.desc(), MediaItem.id.desc())
         .limit(PAGE_SIZE + 1)

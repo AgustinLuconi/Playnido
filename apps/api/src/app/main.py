@@ -44,6 +44,8 @@ from app.schemas import (
     InviteOut,
     LibraryOut,
     LoginIn,
+    LyricsIn,
+    LyricsOut,
     MediaPatch,
     PlaylistIn,
     PlaylistItemIn,
@@ -273,6 +275,19 @@ def edit_media(body: MediaPatch, item: OwnedItem, db: Db) -> None:
         item.artist = changes["artist"] or None
     if "album" in changes:
         item.album = changes["album"] or None
+    db.commit()
+
+
+@app.get("/api/media/{item_id}/lyrics")
+def get_lyrics(item: Viewable) -> LyricsOut:
+    if item.lyrics is None:
+        raise HTTPException(404, "Todavía no tiene letra.")
+    return LyricsOut(text=item.lyrics)
+
+
+@app.put("/api/media/{item_id}/lyrics", status_code=204)
+def set_lyrics(body: LyricsIn, item: OwnedItem, db: Db) -> None:
+    item.lyrics = body.text.replace("\x00", "").replace("\r\n", "\n") or None
     db.commit()
 
 

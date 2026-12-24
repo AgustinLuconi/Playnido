@@ -68,6 +68,8 @@ class FakeServer {
   List<Map<String, Object?>> items = [song('a'), song('b'), song('c'), song('v', kind: 'video')];
   List<Map<String, Object?>> saved = [];
   List<Map<String, Object?>> public = [];
+  List<Map<String, Object?>> related = [];
+  String lyrics = '[00:01.00]Uno\n[00:20.00]Dos';
   List<Map<String, Object?>> playlists = [];
   bool online = true;
   int? failWith;
@@ -100,6 +102,9 @@ class FakeServer {
     if (request.method == 'GET') {
       return switch (path) {
         '/api/media' => _json({'items': items, 'saved': saved}),
+        '/api/recommendations' => _json(public.reversed.toList()),
+        _ when path.endsWith('/related') => _json(related),
+        _ when path.endsWith('/lyrics') => _json({'text': lyrics}),
         '/api/explore' || '/api/channels/eva/media' => _json({
           // De a una, para probar que siga pidiendo.
           'items': public

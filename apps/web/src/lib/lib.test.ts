@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type MediaItem } from './api.ts'
 import { eggFor } from './egg.ts'
+import { lineAt, parseLyrics } from './lrc.ts'
 import { search } from './search.ts'
 import { formatSize, formatTime } from './format.ts'
 
@@ -57,5 +58,26 @@ describe('búsqueda', () => {
   it('todas las palabras tienen que estar', () => {
     expect(find('zamba ñandu')).toEqual([])
     expect(find('  ')).toEqual([])
+  })
+})
+
+describe('letras', () => {
+  it('lee los tiempos, los repetidos y el desfase', () => {
+    const lines = parseLyrics(
+      '[ti:Tema]\n[offset:+500]\n[00:10.50][01:00]Estribillo\n[00:02:00]Uno <00:02.50>dos\n[00:20.00]',
+    )
+    expect(lines).toEqual([
+      { at: 1.5, text: 'Uno dos' },
+      { at: 10, text: 'Estribillo' },
+      { at: 19.5, text: '' },
+      { at: 59.5, text: 'Estribillo' },
+    ])
+    expect([0, 1.5, 12, 100].map((time) => lineAt(lines, time))).toEqual([-1, 0, 1, 3])
+  })
+  it('deja el texto común como está', () => {
+    const lines = parseLyrics('\nUna\n\n[Estribillo]\nDos\n')
+    expect(lines.map(({ text }) => text)).toEqual(['Una', '', '[Estribillo]', 'Dos'])
+    expect(lineAt(lines, 50)).toBe(-1)
+    expect(parseLyrics('')).toEqual([])
   })
 })
