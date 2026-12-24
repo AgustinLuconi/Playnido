@@ -31,6 +31,7 @@ const item = (
   license: null,
   license_author: null,
   license_source_url: null,
+  has_lyrics: false,
   removal_reason: null,
   claim: null,
 })
@@ -236,4 +237,24 @@ it('reproduce lo publicado por otras personas sin tenerlo en la biblioteca', asy
   // Sin cuenta no se guarda el historial.
   await act(async () => fireEvent.ended(audio()))
   expect(addPlay).not.toHaveBeenCalled()
+})
+
+it('al llegar a lo último sigue con cosas parecidas, salvo que se apague', async () => {
+  const related = vi
+    .spyOn(api, 'related')
+    .mockResolvedValue([item('w', 'ready', 'video'), { ...item('ajeno'), mine: false }, item('c')])
+  render(view(items))
+  await act(async () => fireEvent.click(screen.getByText('c')))
+  expect(related).toHaveBeenCalledWith('c')
+  await act(async () => fireEvent.click(screen.getByLabelText('Siguiente')))
+  await act(async () => fireEvent.click(screen.getByLabelText('Siguiente')))
+  expect(playUrl.mock.lastCall).toEqual(['ajeno'])
+
+  await act(async () => fireEvent.click(screen.getByLabelText('Cola')))
+  related.mockClear()
+  fireEvent.click(screen.getByRole('checkbox', { hidden: true }))
+  await act(async () => fireEvent.click(screen.getByText('c')))
+  expect(related).not.toHaveBeenCalled()
+  expect(localStorage.getItem('seguir')).toBe('no')
+  related.mockRestore()
 })

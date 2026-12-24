@@ -141,7 +141,8 @@ export function PublishDialog({ item, onClose }: { item: MediaItem; onClose: () 
             <label className="mt-4 flex items-start gap-3">
               <input type="checkbox" name="rights" required className="mt-1 size-5 accent-teal" />
               <span>
-                Tengo derecho a publicarlo: la música, la imagen y todo lo que aparece.
+                Tengo derecho a publicarlo: la música, la letra, la imagen y todo lo que
+                aparece.
               </span>
             </label>
           </>

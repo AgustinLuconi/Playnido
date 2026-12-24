@@ -38,7 +38,17 @@ export function QueueDialog({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      <h3 className="mt-5 font-semibold">Sigue</h3>
+      <label className="mt-4 flex min-h-11 items-center gap-3">
+        <input
+          type="checkbox"
+          checked={player.autoplay}
+          onChange={(event) => player.setAutoplay(event.target.checked)}
+          className="size-5 accent-teal"
+        />
+        Al terminar, seguir con cosas parecidas
+      </label>
+
+      <h3 className="mt-3 font-semibold">Sigue</h3>
       {player.upcoming.length === 0 && (
         <p className="mt-1 text-soft">
           No hay nada más. Agregá algo desde el menú de cada tema o video.

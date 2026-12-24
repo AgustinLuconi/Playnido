@@ -9,6 +9,7 @@ import {
   Flag,
   Globe,
   Info,
+  MicVocal,
   Pencil,
   Plus,
   type LucideIcon,
@@ -21,6 +22,7 @@ import { PublishDialog } from '../publish/PublishDialog.tsx'
 import { Removed } from '../publish/Removed.tsx'
 import { ReportDialog } from '../publish/ReportDialog.tsx'
 import { Dialog } from './Dialog.tsx'
+import { LyricsDialog } from './LyricsDialog.tsx'
 import { EditDialog } from './EditDialog.tsx'
 
 /** Todo lo que se puede hacer con un tema o un video. `playlist` es la lista abierta, si hay. */
@@ -35,7 +37,7 @@ export function ItemMenu({
 }) {
   const player = usePlayer()
   const queryClient = useQueryClient()
-  const [view, setView] = useState<'menu' | 'lists' | 'edit' | 'publish' | 'report'>('menu')
+  const [view, setView] = useState<'menu' | 'lists' | 'edit' | 'publish' | 'report' | 'lyrics'>('menu')
   const change = useMutation({
     mutationFn: (action: () => Promise<void>) => action(),
     onSuccess: onClose,
@@ -43,6 +45,7 @@ export function ItemMenu({
   })
 
   if (view === 'edit') return <EditDialog item={item} onClose={onClose} />
+  if (view === 'lyrics') return <LyricsDialog item={item} onClose={onClose} />
   if (view === 'publish') return <PublishDialog item={item} onClose={onClose} />
   if (view === 'report') return <ReportDialog item={item} onClose={onClose} />
   if (view === 'lists') return <PickPlaylist item={item} onClose={onClose} />
@@ -103,6 +106,13 @@ export function ItemMenu({
             icon={Globe}
             label={item.visibility === 'private' ? 'Publicar' : 'Cambiar quién lo ve'}
             onClick={() => setView('publish')}
+          />
+        )}
+        {item.mine && item.status === 'ready' && (
+          <Option
+            icon={MicVocal}
+            label={item.has_lyrics ? 'Editar la letra' : 'Agregar la letra'}
+            onClick={() => setView('lyrics')}
           />
         )}
         {item.mine && (
