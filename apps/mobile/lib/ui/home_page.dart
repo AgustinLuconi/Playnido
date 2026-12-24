@@ -175,8 +175,9 @@ class _HomePageState extends State<HomePage> {
 
   List<Widget> _content(BuildContext context) {
     final library = account.library;
-    if (_tab == _Tab.explore)
+    if (_tab == _Tab.explore) {
       return [ExploreSliver(key: ValueKey(_reloads), account: account, query: _query.text.trim())];
+    }
     if (!library.loaded) {
       return [
         if (library.error == null)
