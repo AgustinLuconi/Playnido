@@ -8,6 +8,7 @@ import '../models.dart';
 import 'actions.dart';
 import 'cover.dart';
 import 'player_page.dart';
+import 'scene.dart';
 import 'theme.dart';
 
 /// Los temas y videos de una sección, para poner dentro de un `CustomScrollView`.
@@ -145,7 +146,7 @@ class MediaTile extends StatelessWidget {
                         children: [
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: _WideCover(account: account, item: item),
+                            child: _WideCover(account: account, item: item, current: current),
                           ),
                           const SizedBox(height: 4),
                           Row(
@@ -164,7 +165,20 @@ class MediaTile extends StatelessWidget {
                           SizedBox(
                             width: item.isVideo ? 100 : 52,
                             height: item.isVideo ? 56 : 52,
-                            child: Cover(item: item, covers: account.covers),
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                Cover(item: item, covers: account.covers),
+                                if (current)
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: PlayingBars(
+                                      id: item.id,
+                                      moving: account.player.playing,
+                                    ),
+                                  ),
+                              ],
+                            ),
                           ),
                           const SizedBox(width: 12),
                           Expanded(child: text),
@@ -185,10 +199,11 @@ class MediaTile extends StatelessWidget {
 
 /// La tapa de un video, con lo que dura y hasta dónde se vio.
 class _WideCover extends StatelessWidget {
-  const _WideCover({required this.account, required this.item});
+  const _WideCover({required this.account, required this.item, required this.current});
 
   final Account account;
   final Media item;
+  final bool current;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
@@ -199,6 +214,7 @@ class _WideCover extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           Cover(item: item, covers: account.covers, radius: 0),
+          if (current) PlayingBars(id: item.id, moving: account.player.playing),
           if (item.seconds > 0)
             Positioned(
               right: 8,

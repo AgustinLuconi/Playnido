@@ -1,0 +1,375 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:material_ui/material_ui.dart';
+
+import '../covers.dart';
+import '../models.dart';
+import 'cover.dart';
+import 'mood.dart';
+import 'theme.dart';
+
+/// Un reloj que da vueltas mientras algo suena. En pausa, o si en Android se apagaron las
+/// animaciones, se queda donde está.
+class Clock extends StatefulWidget {
+  const Clock({super.key, required this.lap, required this.moving, required this.builder});
+
+  final Duration lap;
+  final bool moving;
+  final Widget Function(BuildContext context, Animation<double> time) builder;
+
+  @override
+  State<Clock> createState() => _ClockState();
+}
+
+class _ClockState extends State<Clock> with SingleTickerProviderStateMixin {
+  late final _time = AnimationController(vsync: this, duration: widget.lap);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _update();
+  }
+
+  @override
+  void didUpdateWidget(Clock old) {
+    super.didUpdateWidget(old);
+    if (old.lap != widget.lap) {
+      _time
+        ..stop()
+        ..duration = widget.lap;
+    }
+    _update();
+  }
+
+  void _update() {
+    if (widget.moving && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_time.isAnimating) unawaited(_time.repeat());
+    } else {
+      _time.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _time);
+}
+
+/// El fondo de lo que suena: los colores de su tapa o de su ánimo, que se mezclan de a poco.
+class SongScene extends StatelessWidget {
+  const SongScene({
+    super.key,
+    required this.item,
+    required this.covers,
+    required this.moving,
+    required this.child,
+  });
+
+  final Media item;
+  final Covers covers;
+  final bool moving;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      AnimatedSwitcher(
+        duration: const Duration(milliseconds: 600),
+        child: SizedBox.expand(
+          key: ValueKey(item.id),
+          child: RepaintBoundary(
+            child: Clock(
+              lap: const Duration(seconds: 60),
+              moving: moving,
+              builder: (context, time) => WithCover(
+                item: item,
+                covers: covers,
+                builder: (context, file) => file == null
+                    ? CustomPaint(painter: _Lights(context, Mood.of(item.id), time))
+                    : _CoverLights(file: file, time: time),
+              ),
+            ),
+          ),
+        ),
+      ),
+      RepaintBoundary(child: child),
+    ],
+  );
+}
+
+class _Lights extends CustomPainter {
+  _Lights(BuildContext context, this.mood, this.time)
+    : lift = context.palette.lift,
+      strength = Theme.of(context).brightness == Brightness.dark ? 0.42 : 0.6,
+      super(repaint: time);
+
+  final Mood mood;
+  final Animation<double> time;
+  final Color lift;
+  final double strength;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final [first, second, third] = [
+      for (final color in mood.colors) Color.lerp(lift, color, strength)!,
+    ];
+    canvas
+      ..clipRect(Offset.zero & size)
+      ..drawColor(first, BlendMode.src);
+    void light(Color color, Offset from, double radius, double laps, double phase) {
+      final angle = (time.value * laps + phase) * 2 * pi;
+      final center = Offset(
+        size.width * (from.dx + 0.28 * sin(angle)),
+        size.height * (from.dy + 0.16 * cos(angle)),
+      );
+      final circle = Rect.fromCircle(center: center, radius: size.longestSide * radius);
+      final shader = RadialGradient(
+        colors: [color, color.withValues(alpha: 0)],
+      ).createShader(circle);
+      canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+    }
+
+    light(second, const Offset(0.1, 0.15), 0.6, 3, 0);
+    light(third, const Offset(0.9, 0.85), 0.62, 2, 0.4);
+    light(first, const Offset(0.5, 0.5), 0.3, 4, 0.7);
+  }
+
+  @override
+  bool shouldRepaint(_Lights old) =>
+      old.mood.colors != mood.colors || old.lift != lift || old.time != time;
+}
+
+/// Dos copias diminutas de la tapa, muy agrandadas, que giran despacio para lados distintos.
+/// Quedan desenfocadas sin gastar en un filtro.
+class _CoverLights extends StatelessWidget {
+  const _CoverLights({required this.file, required this.time});
+
+  final File file;
+  final Animation<double> time;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: context.palette.shell,
+    child: Opacity(
+      opacity: 0.4,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final side = box.biggest.longestSide;
+          return ClipRect(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _turning(side * 1.7, Offset.zero, 1),
+                _turning(side * 0.95, Offset(side * 0.16, side * 0.14), -2),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+  );
+
+  Widget _turning(double side, Offset from, int laps) => Transform.translate(
+    offset: from,
+    child: OverflowBox(
+      maxWidth: side,
+      maxHeight: side,
+      child: AnimatedBuilder(
+        animation: time,
+        builder: (context, child) =>
+            Transform.rotate(angle: time.value * laps * 2 * pi, child: child),
+        child: ClipOval(
+          child: Image.file(
+            file,
+            width: side,
+            height: side,
+            fit: BoxFit.cover,
+            cacheWidth: 12,
+            filterQuality: FilterQuality.high,
+            gaplessPlayback: true,
+            excludeFromSemantics: true,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// La tapa o el huevo en grande, con el movimiento de cada tema y ondas que salen de él.
+class DancingCover extends StatelessWidget {
+  const DancingCover({super.key, required this.item, required this.covers, required this.moving});
+
+  final Media item;
+  final Covers covers;
+  final bool moving;
+
+  @override
+  Widget build(BuildContext context) {
+    final mood = Mood.of(item.id);
+    final calm = mood.move == Move.vaiven ? 3 : 2;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 450),
+      switchInCurve: Curves.easeOutBack,
+      transitionBuilder: (child, animation) => ScaleTransition(
+        scale: animation.drive(Tween(begin: 0.9, end: 1)),
+        child: FadeTransition(
+          opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.6)),
+          child: child,
+        ),
+      ),
+      child: WithCover(
+        key: ValueKey(item.id),
+        item: item,
+        covers: covers,
+        builder: (context, file) {
+          final picture = file == null
+              ? Egg(id: item.id)
+              : Center(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Cover(item: item, covers: covers, radius: 18),
+                  ),
+                );
+          return Stack(
+            fit: StackFit.expand,
+            clipBehavior: Clip.none,
+            children: [
+              Clock(
+                lap: mood.tempo * 2,
+                moving: moving,
+                builder: (context, time) => CustomPaint(
+                  painter: _Waves(time, context.palette.ink, file == null ? item.id : null),
+                ),
+              ),
+              Clock(
+                lap: mood.tempo * (calm / 2),
+                moving: moving,
+                builder: (context, time) => AnimatedBuilder(
+                  animation: time,
+                  // Una tapa cuadrada se mueve menos que un huevo.
+                  builder: (context, child) =>
+                      _moved(mood.move, time.value, file == null ? 1 : 0.3, child!),
+                  child: RepaintBoundary(child: picture),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  static Widget _moved(Move move, double time, double much, Widget child) {
+    final swing = sin(time * 2 * pi) * much;
+    final jump = sin(time * pi) * much;
+    final squash = (1 - 2 * sin(time * pi)) * 0.04 * much;
+    final beat = (_bump(time, 0.15) * 0.07 + _bump(time, 0.42) * 0.04) * much;
+    final (shift, angle, wide, tall) = switch (move) {
+      Move.hamaca => (Offset.zero, -7 * swing, 1.0, 1.0),
+      Move.salto => (Offset(0, -0.09 * jump), 0.0, 1 + squash, 1 - squash),
+      Move.vaiven => (Offset(-0.09 * swing, 0), -14 * swing, 1.0, 1.0),
+      Move.latido => (Offset.zero, 0.0, 1 + beat, 1 + beat),
+    };
+    const base = Alignment(0, 0.7);
+    return FractionalTranslation(
+      translation: shift,
+      child: Transform.rotate(
+        angle: angle * pi / 180,
+        alignment: base,
+        child: Transform.scale(scaleX: wide, scaleY: tall, alignment: base, child: child),
+      ),
+    );
+  }
+
+  /// Sube y baja una vez alrededor de [center].
+  static double _bump(double time, double center) {
+    final distance = (time - center).abs() / 0.15;
+    return distance >= 1 ? 0 : (1 + cos(distance * pi)) / 2;
+  }
+}
+
+/// Contornos que se agrandan y se apagan: de un huevo, o de una tapa si [egg] es null.
+class _Waves extends CustomPainter {
+  _Waves(this.time, this.color, this.egg) : super(repaint: time);
+
+  final Animation<double> time;
+  final Color color;
+  final String? egg;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final side = size.shortestSide;
+    for (final delay in const [0.0, 0.5]) {
+      final wave = (time.value + delay) % 1;
+      final grown = 0.96 + 0.5 * Curves.easeOut.transform(wave);
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..color = color.withValues(alpha: 0.3 * (1 - wave));
+      canvas
+        ..save()
+        ..translate(size.width / 2, size.height / 2)
+        ..scale(grown);
+      if (egg case final id?) {
+        canvas.scale(side / 64);
+        paint.strokeWidth = 64 / side * 3 / grown;
+        canvas.drawPath(eggOutline(id), paint);
+      } else {
+        paint.strokeWidth = 3 / grown;
+        final frame = Rect.fromCenter(center: Offset.zero, width: side, height: side);
+        canvas.drawRRect(RRect.fromRectAndRadius(frame, const Radius.circular(18)), paint);
+      }
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Waves old) => old.time != time || old.color != color || old.egg != egg;
+}
+
+/// Tres barritas que suben y bajan sobre la tapa de lo que está sonando.
+class PlayingBars extends StatelessWidget {
+  const PlayingBars({super.key, required this.id, required this.moving});
+
+  final String id;
+  final bool moving;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: const Color(0x73000000),
+    child: Center(
+      child: Clock(
+        lap: Mood.of(id).tempo * 2,
+        moving: moving,
+        builder: (context, time) =>
+            CustomPaint(size: const Size(18, 20), painter: _Bars(time)),
+      ),
+    ),
+  );
+}
+
+class _Bars extends CustomPainter {
+  _Bars(this.time) : super(repaint: time);
+
+  final Animation<double> time;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = Colors.white;
+    for (final (index, laps) in const [3, 5, 4].indexed) {
+      final height = size.height * (0.62 + 0.38 * sin((time.value * laps + index * 0.3) * 2 * pi));
+      final bar = Rect.fromLTRB(index * 7, size.height - height, index * 7 + 4, size.height);
+      canvas.drawRRect(RRect.fromRectAndRadius(bar, const Radius.circular(2)), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Bars old) => old.time != time;
+}

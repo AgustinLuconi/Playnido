@@ -114,6 +114,10 @@ void main() {
     // Este tiene tapa propia.
     await tap(find.text('Segundo tema'));
     await ask('foto sonando con tapa');
+    await ask('prender animaciones');
+    await ask('foto en movimiento 1');
+    await ask('foto en movimiento 2');
+    await ask('apagar animaciones');
     await tap(find.byTooltip('Volver a la biblioteca'));
 
     // Descarga un tema y un video.
@@ -136,6 +140,10 @@ void main() {
     // La letra acompaña a la música.
     await tap(find.text('Vals de Eva'));
     await ask('foto sonando');
+    await ask('prender animaciones');
+    await ask('foto en movimiento 3');
+    await ask('foto en movimiento 4');
+    await ask('apagar animaciones');
     await tap(find.byTooltip('Letra'));
     await tap(find.text('da vueltas en el patio'));
     await until('la letra lleva a esa parte', () => position() >= 60000);

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,6 +12,7 @@ import 'actions.dart';
 import 'cover.dart';
 import 'lyrics_view.dart';
 import 'player_bar.dart';
+import 'scene.dart';
 import 'theme.dart';
 
 void openPlayer(BuildContext context, Account account) {
@@ -105,9 +105,12 @@ class _PlayerPageState extends State<PlayerPage> {
                 ),
         ),
       );
-      return player.showsVideo
-          ? ColoredBox(color: context.palette.shell, child: page)
-          : _Backdrop(account: widget.account, item: item, child: page);
+      return SongScene(
+        item: item,
+        covers: widget.account.covers,
+        moving: player.playing,
+        child: page,
+      );
     },
   );
 
@@ -146,21 +149,10 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _picture(Media item) => _lyrics && item.hasLyrics
       ? LyricsView(key: ValueKey(item.id), account: widget.account, item: item)
       : player.showsVideo
-      ? ColoredBox(color: Colors.black, child: player.view())
+      ? player.view()
       : Padding(
-          padding: const EdgeInsets.all(24),
-          child: WithCover(
-            item: item,
-            covers: widget.account.covers,
-            builder: (context, file) => file == null
-                ? _RockingEgg(id: item.id, moving: player.wanted)
-                : Center(
-                    child: AspectRatio(
-                      aspectRatio: 1,
-                      child: Cover(item: item, covers: widget.account.covers, radius: 18),
-                    ),
-                  ),
-          ),
+          padding: const EdgeInsets.all(32),
+          child: DancingCover(item: item, covers: widget.account.covers, moving: player.playing),
         );
 
   Widget _controls(BuildContext context, Media item) => Padding(
@@ -193,9 +185,16 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
             IconButton(
               tooltip: item.favorite ? 'Sacar de favoritos' : 'Agregar a favoritos',
-              icon: Icon(
-                item.favorite ? Icons.favorite : Icons.favorite_border,
-                color: item.favorite ? context.palette.yolk : null,
+              icon: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                switchInCurve: Curves.easeOutBack,
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: Icon(
+                  item.favorite ? Icons.favorite : Icons.favorite_border,
+                  key: ValueKey(item.favorite),
+                  color: item.favorite ? context.palette.yolk : null,
+                ),
               ),
               onPressed: () =>
                   attempt(context, () => widget.account.library.setFavorite(item, !item.favorite)),
@@ -313,105 +312,6 @@ ButtonStyle? _chosen(BuildContext context, bool chosen) => chosen
         foregroundColor: context.palette.shell,
       )
     : null;
-
-/// El fondo toma el color del huevo, o el de la tapa muy desenfocada.
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.account, required this.item, required this.child});
-
-  final Account account;
-  final Media item;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => WithCover(
-    item: item,
-    covers: account.covers,
-    builder: (context, file) {
-      final palette = context.palette;
-      final dark = Theme.of(context).brightness == Brightness.dark;
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          ColoredBox(
-            color: file == null
-                ? eggTint(context, item.id, amount: dark ? 0.45 : 0.6)
-                : palette.shell,
-          ),
-          // Al agrandar una imagen diminuta queda desenfocada sin gastar en un filtro.
-          if (file != null)
-            Opacity(
-              opacity: 0.32,
-              child: Image.file(
-                file,
-                fit: BoxFit.cover,
-                cacheWidth: 12,
-                filterQuality: FilterQuality.high,
-                gaplessPlayback: true,
-                excludeFromSemantics: true,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-            ),
-          KeyedSubtree(key: const ValueKey('pantalla'), child: child),
-        ],
-      );
-    },
-  );
-}
-
-/// Mientras suena, el huevo se hamaca como si estuviera por nacer algo.
-class _RockingEgg extends StatefulWidget {
-  const _RockingEgg({required this.id, required this.moving});
-
-  final String id;
-  final bool moving;
-
-  @override
-  State<_RockingEgg> createState() => _RockingEggState();
-}
-
-class _RockingEggState extends State<_RockingEgg> with SingleTickerProviderStateMixin {
-  late final _swing = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2400),
-  );
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _update();
-  }
-
-  @override
-  void didUpdateWidget(_RockingEgg old) {
-    super.didUpdateWidget(old);
-    _update();
-  }
-
-  void _update() {
-    if (widget.moving && !MediaQuery.disableAnimationsOf(context)) {
-      if (!_swing.isAnimating) unawaited(_swing.repeat());
-    } else {
-      _swing.stop();
-    }
-  }
-
-  @override
-  void dispose() {
-    _swing.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _swing,
-    builder: (context, egg) => Transform.rotate(
-      angle: sin(_swing.value * 2 * pi) * 4 * pi / 180,
-      alignment: const Alignment(0, 0.7),
-      child: egg,
-    ),
-    child: RepaintBoundary(child: Egg(id: widget.id)),
-  );
-}
 
 List<Widget> _mainButtons(Player player, {Color? color}) => [
   IconButton(

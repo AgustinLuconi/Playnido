@@ -8,10 +8,24 @@ import 'package:playnido/lyrics.dart';
 import 'package:playnido/models.dart';
 import 'package:playnido/player/queue.dart';
 import 'package:playnido/player/resume.dart';
+import 'package:playnido/ui/mood.dart';
 
 import 'fakes.dart';
 
 void main() {
+  test('el ánimo de cada tema coincide con la web', () {
+    // Los mismos valores están en `lib.test.ts`.
+    String describe(String id) {
+      final Mood(:colors, :move, :tempo) = Mood.of(id);
+      final hex = colors.map((color) => color.toARGB32().toRadixString(16).substring(2));
+      return '${hex.join(' ')} ${move.name} ${tempo.inMilliseconds}';
+    }
+
+    expect(describe('a'), '2f9c8b f08a6c f6d98a salto 1800');
+    expect(describe('tema-1'), 'a8a065 6fbcb0 c4cf6a salto 3000');
+    expect(describe('tema-2'), '9fcfc4 f4a98c f5dc8c vaiven 2200');
+  });
+
   group('dirección del servidor', () {
     test('completa lo que falta', () {
       expect(parseServer('192.168.0.10:8080').toString(), 'http://192.168.0.10:8080');
