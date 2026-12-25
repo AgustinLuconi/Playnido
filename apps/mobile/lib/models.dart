@@ -114,6 +114,9 @@ class Media {
 
   bool get isVideo => kind == MediaKind.video;
   bool get isReady => status == 'ready';
+
+  /// Si es un video que todavía nadie empezó a convertir. La música no informa su avance.
+  bool get isWaiting => status == 'processing' && isVideo && progress == 0;
   Duration get duration => Duration(milliseconds: (seconds * 1000).round());
 
   Media copyWith({bool? favorite, double? position}) => Media(

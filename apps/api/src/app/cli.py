@@ -10,10 +10,10 @@ from pathlib import Path
 
 from email_validator import EmailNotValidError, validate_email
 
-from app import accounts, catalog, worker
+from app import accounts, bucket, catalog, worker
 from app.config import get_settings
 from app.db import session_factory
-from app.models import Role
+from app.models import MediaKind, Role
 from app.storage import get_storage
 
 CATALOG = Path(__file__).with_name("catalogo.json")
@@ -22,7 +22,12 @@ CATALOG = Path(__file__).with_name("catalogo.json")
 def main() -> int:
     parser = argparse.ArgumentParser(prog="media", description="Tareas de administración")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("worker", help="Convierte los archivos que se suben")
+    work = commands.add_parser("worker", help="Convierte los archivos que se suben")
+    work.add_argument("--hasta-terminar", action="store_true", help="Convierte lo que hay y sale")
+    work.add_argument("--solo", choices=["audio", "video"], help="Deja lo demás para otro proceso")
+    commands.add_parser(
+        "preparar-almacenamiento", help="Deja listo el bucket y prueba que funcione con la web"
+    )
     commands.add_parser("invitar", help="Crea un enlace de invitación")
     catalog_command = commands.add_parser(
         "importar-catalogo", help="Trae música y videos libres de Wikimedia Commons"
@@ -43,9 +48,16 @@ def main() -> int:
 
     if args.command == "worker":
         try:
-            worker.run_forever(session_factory(), get_storage(), settings)
+            only = MediaKind(args.solo) if args.solo else None
+            run = worker.run_until_done if args.hasta_terminar else worker.run_forever
+            run(session_factory(), get_storage(), settings, only)
+            return 0
         except KeyboardInterrupt:
             return 0
+    if args.command == "preparar-almacenamiento":
+        if settings.storage != "s3":
+            parser.error("Falta APP_STORAGE=s3 y las claves del almacenamiento.")
+        return 0 if bucket.prepare(settings) else 1
     with session_factory()() as db:
         if args.command == "invitar":
             url, invite = accounts.create_invite(db, settings, None)

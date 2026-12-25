@@ -84,7 +84,10 @@ def owned_playlist(playlist_id: uuid.UUID, db: Db, user: CurrentUser) -> Playlis
 OwnedPlaylist = Annotated[Playlist, Depends(owned_playlist)]
 
 
-def client_ip(request: Request) -> str:
+def client_ip(request: Request, config: Settings | None = None) -> str:
+    header = (config or get_settings()).client_ip_header
+    if header and (found := request.headers.get(header)):
+        return found
     return request.client.host if request.client else "desconocida"
 
 

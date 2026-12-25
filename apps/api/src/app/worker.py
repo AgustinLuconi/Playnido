@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
+import threading
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -41,12 +42,14 @@ log = logging.getLogger("app.worker")
 GENERIC_ERROR = "No pudimos convertir el archivo. Probá subirlo de nuevo."
 
 
-def claim_job(db: Session, settings: Settings) -> tuple[uuid.UUID, uuid.UUID, int] | None:
+def claim_job(
+    db: Session, settings: Settings, only: MediaKind | None = None
+) -> tuple[uuid.UUID, uuid.UUID, int] | None:
     """Toma el próximo trabajo. SKIP LOCKED deja correr varios procesos sin pisarse."""
     now = datetime.now(UTC)
     # Un trabajo sin señales de vida es de un proceso que se cortó.
     stale = now - timedelta(minutes=settings.job_stale_minutes)
-    job = db.scalar(
+    waiting = (
         select(Job)
         .where(
             or_(
@@ -56,8 +59,11 @@ def claim_job(db: Session, settings: Settings) -> tuple[uuid.UUID, uuid.UUID, in
         )
         .order_by(Job.run_after)
         .limit(1)
-        .with_for_update(skip_locked=True)
+        .with_for_update(skip_locked=True, of=Job)
     )
+    if only is not None:
+        waiting = waiting.join(MediaItem, MediaItem.id == Job.item_id).where(MediaItem.kind == only)
+    job = db.scalar(waiting)
     if job is None:
         db.rollback()
         return None
@@ -213,10 +219,15 @@ def _fail(db: Session, job_id: uuid.UUID, message: str, detail: str) -> None:
     db.commit()
 
 
-def run_once(sessions: sessionmaker[Session], storage: Storage, settings: Settings) -> bool:
+def run_once(
+    sessions: sessionmaker[Session],
+    storage: Storage,
+    settings: Settings,
+    only: MediaKind | None = None,
+) -> bool:
     """Procesa un trabajo. Devuelve False si no había ninguno."""
     with sessions() as db:
-        claimed = claim_job(db, settings)
+        claimed = claim_job(db, settings, only)
         if claimed is None:
             return False
         job_id, item_id, attempts = claimed
@@ -257,8 +268,94 @@ def clean_up(db: Session, storage: Storage, settings: Settings) -> None:
         delete_item(db, storage, item)
 
 
+def has_pending(sessions: sessionmaker[Session], only: MediaKind | None = None) -> bool:
+    """Si queda algo por convertir, aunque lo tenga otro proceso o espere un reintento."""
+    query = select(Job.id).where(Job.status.in_((JobStatus.QUEUED, JobStatus.RUNNING)))
+    if only is not None:
+        query = query.join(MediaItem, MediaItem.id == Job.item_id).where(MediaItem.kind == only)
+    with sessions() as db:
+        return db.scalar(query.limit(1)) is not None
+
+
+def run_until_done(
+    sessions: sessionmaker[Session],
+    storage: Storage,
+    settings: Settings,
+    only: MediaKind | None = None,
+    *,
+    poll: float = 10,
+) -> None:
+    """Convierte lo que haya y termina. Es lo cómodo para correrlo en una compu cada tanto."""
+    while True:
+        while run_once(sessions, storage, settings, only):
+            pass
+        if not has_pending(sessions, only):
+            return
+        time.sleep(poll)
+
+
+class AudioWorker:
+    """Convierte la música dentro del proceso de la API.
+
+    Solo mira la base cuando le avisan que se subió algo: preguntar todo el tiempo no dejaría
+    dormir a una base gratuita, que cobra por el tiempo que está despierta.
+    """
+
+    def __init__(
+        self,
+        sessions: sessionmaker[Session],
+        storage: Storage,
+        settings: Settings,
+        *,
+        retry: float = 30,
+    ) -> None:
+        self._sessions = sessions
+        self._storage = storage
+        self._settings = settings
+        self._retry = retry
+        self._wake = threading.Event()
+        self._stopping = False
+        self._thread = threading.Thread(target=self._run, name="convertir-musica", daemon=True)
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def notify(self) -> None:
+        self._wake.set()
+
+    def stop(self) -> None:
+        self._stopping = True
+        self._wake.set()
+
+    def _run(self) -> None:
+        next_clean_up = 0.0
+        while not self._stopping:
+            self._wake.clear()
+            wait: float | None = None
+            try:
+                while not self._stopping and run_once(
+                    self._sessions, self._storage, self._settings, MediaKind.AUDIO
+                ):
+                    pass
+                if time.monotonic() >= next_clean_up:
+                    with self._sessions() as db:
+                        clean_up(db, self._storage, self._settings)
+                    next_clean_up = time.monotonic() + 3600
+                if has_pending(self._sessions, MediaKind.AUDIO):
+                    wait = self._retry  # Espera un reintento, o uno que se cortó.
+            except Exception:
+                log.exception("Error al convertir; sigue en un rato")
+                wait = self._retry
+            self._wake.wait(wait)
+
+
 def run_forever(
-    sessions: sessionmaker[Session], storage: Storage, settings: Settings, *, poll: float = 3
+    sessions: sessionmaker[Session],
+    storage: Storage,
+    settings: Settings,
+    only: MediaKind | None = None,
+    *,
+    poll: float = 3,
 ) -> None:
     log.info("Esperando archivos para convertir")
     next_clean_up = 0.0
@@ -268,7 +365,7 @@ def run_forever(
                 with sessions() as db:
                     clean_up(db, storage, settings)
                 next_clean_up = time.monotonic() + 3600
-            if run_once(sessions, storage, settings):
+            if run_once(sessions, storage, settings, only):
                 continue
         except Exception:
             log.exception("Error del proceso; sigue en un rato")

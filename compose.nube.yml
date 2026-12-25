@@ -1,0 +1,10 @@
+# Tareas sobre la app que está en internet, desde tu compu. Las claves van en nube.env.
+#   docker compose -f compose.nube.yml run --rm media worker --hasta-terminar
+name: playnido-nube
+services:
+  media:
+    build: apps/api
+    image: playnido-nube
+    pull_policy: build
+    entrypoint: [media]
+    env_file: nube.env

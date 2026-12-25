@@ -38,6 +38,7 @@ class Library extends ChangeNotifier {
   Future<void>? _sending;
   Future<void> _writing = Future.value();
   Timer? _polling;
+  final _waitingSince = <String, DateTime>{};
   bool _disposed = false;
 
   /// Lo que subió esta cuenta.
@@ -125,8 +126,17 @@ class Library extends ChangeNotifier {
     _changed();
     _polling?.cancel();
     // Mientras el servidor convierte algo, se mira cada tanto cómo va.
-    if (!_disposed && !offline && items.any((item) => item.status == 'processing')) {
-      _polling = Timer(const Duration(seconds: 5), refresh);
+    final converting = items.where((item) => item.status == 'processing');
+    if (!_disposed && !offline && converting.isNotEmpty) {
+      // Un video puede esperar horas a que se prenda la compu que los convierte: después de un
+      // minuto quieto se pregunta menos, así el servidor puede dormir.
+      final now = DateTime.now();
+      final stuck = converting.every((item) {
+        final since = _waitingSince.putIfAbsent(item.id, () => now);
+        return item.isWaiting && now.difference(since).inSeconds > 60;
+      });
+      final wait = stuck ? 60 : 5;
+      _polling = Timer(Duration(seconds: wait), refresh);
     }
   }
 

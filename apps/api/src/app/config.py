@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     # Adónde escribir por reclamos y privacidad. Aparece en los términos.
     contact_email: str = ""
 
+    # La web ya armada, para que la API la sirva cuando todo va en un solo servicio.
+    web_dir: str = ""
+    # Convierte la música en el mismo proceso de la API. Los videos necesitan `media worker`.
+    convert_audio_in_api: bool = False
+    # Encabezado donde el proxy de adelante pone la dirección real de quien pide.
+    client_ip_header: str = ""
+
     session_days: int = 30
     invite_days: int = 7
     login_window_minutes: int = 15

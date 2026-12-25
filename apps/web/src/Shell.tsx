@@ -4,6 +4,7 @@ import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { BRAND } from './brand.ts'
 import { api, type MediaItem, type User } from './lib/api.ts'
 import { Link } from './lib/Link.tsx'
+import { refreshEvery } from './library/waiting.ts'
 import { navigate, usePath } from './lib/router.ts'
 import { InviteDialog } from './library/InviteDialog.tsx'
 import { LibraryPage } from './library/LibraryPage.tsx'
@@ -46,7 +47,7 @@ export function Shell({ user }: { user: User | null }) {
     queryFn: api.library,
     enabled: user !== null,
     refetchInterval: ({ state }) =>
-      state.data?.items.some((item) => item.status === 'processing') ? 2000 : false,
+      refreshEvery(state.data?.items ?? NO_ITEMS),
   })
   const logout = useMutation({
     mutationFn: api.logout,

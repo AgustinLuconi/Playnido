@@ -94,21 +94,9 @@ cd apps/mobile && flutter test
 
 `apps/mobile/integration_test/correr.sh` prueba la app en un emulador contra un servidor real: pantalla apagada, ventana flotante, descargas y sin internet.
 
-## Usar Cloudflare R2
+## Ponerla en internet
 
-Las variables están en `.env.example`. El bucket queda privado, y en su configuración de CORS hay que permitir la dirección de la web, porque el navegador sube y lee directo:
-
-```json
-[
-  {
-    "AllowedOrigins": ["https://tu-web"],
-    "AllowedMethods": ["GET", "PUT"],
-    "AllowedHeaders": ["content-type", "range"],
-    "ExposeHeaders": ["content-range", "content-length"],
-    "MaxAgeSeconds": 3600
-  }
-]
-```
+[docs/internet.md](docs/internet.md) tiene los pasos para tenerla en internet con servicios gratuitos y sin tarjeta. Los archivos pueden ir a Backblaze B2, Cloudflare R2 o cualquier servicio compatible con S3.
 
 El nombre de la app está en `apps/web/src/brand.ts`, `apps/mobile/lib/brand.dart` y `apps/mobile/android/app/src/main/res/values/strings.xml`.
 

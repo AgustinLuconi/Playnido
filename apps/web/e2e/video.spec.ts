@@ -26,7 +26,7 @@ test('subir un video, cambiar la calidad, pasar a solo audio y seguir después',
 
   const title = `Paseo ${Date.now()}`
   await page.getByTestId('archivos').setInputFiles(clip('paseo.mp4', title))
-  await expect(page.getByText('Preparando')).toBeVisible()
+  await expect(page.getByText(/Preparando|En espera/)).toBeVisible()
   await page.getByRole('button', { name: `Reproducir ${title}` }).click({ timeout: 45_000 })
 
   const video = page.locator('video')
