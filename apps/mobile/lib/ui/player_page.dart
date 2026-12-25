@@ -212,9 +212,7 @@ class _PlayerPageState extends State<PlayerPage> {
           ),
         const SizedBox(height: 8),
         SliderTheme(
-          data: SliderTheme.of(
-            context,
-          ).copyWith(inactiveTrackColor: context.palette.ink.withValues(alpha: 0.22)),
+          data: _slider(context),
           child: SeekBar(player: player, color: context.palette.ink),
         ),
         Row(
@@ -302,6 +300,12 @@ class _PlayerPageState extends State<PlayerPage> {
   );
 }
 
+/// La barra de avance, con un riel que se ve sobre cualquier color.
+SliderThemeData _slider(BuildContext context) {
+  final theme = SliderTheme.of(context);
+  return theme.copyWith(inactiveTrackColor: context.palette.ink.withValues(alpha: 0.22));
+}
+
 /// Marca lo que está prendido de forma que se vea sobre cualquier color.
 ButtonStyle? _chosen(BuildContext context, bool chosen) => chosen
     ? IconButton.styleFrom(
@@ -333,8 +337,8 @@ class _Backdrop extends StatelessWidget {
                 ? eggTint(context, item.id, amount: dark ? 0.45 : 0.6)
                 : palette.shell,
           ),
+          // Al agrandar una imagen diminuta queda desenfocada sin gastar en un filtro.
           if (file != null)
-            // Al agrandar una imagen diminuta queda desenfocada sin gastar en un filtro.
             Opacity(
               opacity: 0.32,
               child: Image.file(
