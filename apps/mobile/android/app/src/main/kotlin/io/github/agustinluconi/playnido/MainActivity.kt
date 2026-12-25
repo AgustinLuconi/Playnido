@@ -30,16 +30,20 @@ class MainActivity : AudioServiceActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        drawBehindBars()
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        clearBars()
     }
 
     /**
-     * La app llega hasta los bordes, con las barras de Android transparentes. Se repite en cada
-     * pantalla nueva porque Flutter solo se lo dice a la primera.
+     * Las barras de Android, transparentes y con íconos que se lean. Se repite al volver porque
+     * Flutter solo se lo dice a la primera pantalla, y en las otras pone los valores de fábrica.
      */
     @Suppress("DEPRECATION")
-    private fun drawBehindBars() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+    private fun clearBars() {
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
