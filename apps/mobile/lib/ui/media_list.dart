@@ -172,10 +172,7 @@ class MediaTile extends StatelessWidget {
                                 if (current)
                                   ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
-                                    child: PlayingBars(
-                                      id: item.id,
-                                      moving: account.player.playing,
-                                    ),
+                                    child: PlayingBars(id: item.id, moving: account.player.playing),
                                   ),
                               ],
                             ),

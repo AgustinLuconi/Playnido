@@ -348,8 +348,7 @@ class PlayingBars extends StatelessWidget {
       child: Clock(
         lap: Mood.of(id).tempo * 2,
         moving: moving,
-        builder: (context, time) =>
-            CustomPaint(size: const Size(18, 20), painter: _Bars(time)),
+        builder: (context, time) => CustomPaint(size: const Size(18, 20), painter: _Bars(time)),
       ),
     ),
   );
