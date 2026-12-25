@@ -117,9 +117,8 @@ class _Lights extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final [first, second, third] = [
-      for (final color in mood.colors) Color.lerp(lift, color, strength)!,
-    ];
+    Color soften(Color color) => Color.lerp(lift, color, strength)!;
+    final [first, second, third] = mood.colors.map(soften).toList();
     canvas
       ..clipRect(Offset.zero & size)
       ..drawColor(first, BlendMode.src);
@@ -130,10 +129,8 @@ class _Lights extends CustomPainter {
         size.height * (from.dy + 0.16 * cos(angle)),
       );
       final circle = Rect.fromCircle(center: center, radius: size.longestSide * radius);
-      final shader = RadialGradient(
-        colors: [color, color.withValues(alpha: 0)],
-      ).createShader(circle);
-      canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+      final glow = RadialGradient(colors: [color, color.withValues(alpha: 0)]);
+      canvas.drawRect(Offset.zero & size, Paint()..shader = glow.createShader(circle));
     }
 
     light(second, const Offset(0.1, 0.15), 0.6, 3, 0);
@@ -176,15 +173,13 @@ class _CoverLights extends StatelessWidget {
     ),
   );
 
-  Widget _turning(double side, Offset from, int laps) => Transform.translate(
+  Widget _turning(double side, Offset from, double laps) => Transform.translate(
     offset: from,
     child: OverflowBox(
       maxWidth: side,
       maxHeight: side,
-      child: AnimatedBuilder(
-        animation: time,
-        builder: (context, child) =>
-            Transform.rotate(angle: time.value * laps * 2 * pi, child: child),
+      child: RotationTransition(
+        turns: time.drive(Tween(begin: 0, end: laps)),
         child: ClipOval(
           child: Image.file(
             file,
