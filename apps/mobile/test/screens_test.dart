@@ -134,6 +134,8 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text('Asado'));
+    await tester.pump();
     await tapAndWait(tester, find.text('Asado'));
     expect(find.text('4 temas'), findsOneWidget);
     expect(find.text('Tema a'), findsOneWidget);

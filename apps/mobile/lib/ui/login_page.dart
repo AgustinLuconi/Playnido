@@ -73,10 +73,17 @@ class _LoginPageState extends State<LoginPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 16,
                   children: [
-                    const Align(alignment: Alignment.centerLeft, child: Logo(size: 72)),
-                    const Text(
-                      brand,
-                      style: TextStyle(fontSize: 44, height: 1, fontWeight: FontWeight.w700),
+                    const Row(
+                      spacing: 12,
+                      children: [
+                        Logo(size: 44),
+                        Flexible(
+                          child: Text(
+                            brand,
+                            style: TextStyle(fontSize: 44, height: 1, fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                      ],
                     ),
                     Text(
                       'Entrá con la misma cuenta que usás en la web.',
