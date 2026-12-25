@@ -13,7 +13,7 @@ import { useEffect } from 'react'
 import type { MediaItem } from '../lib/api.ts'
 import { formatTime } from '../lib/format.ts'
 import { Link } from '../lib/Link.tsx'
-import { Cover, CoverBackdrop, Egg } from '../library/Cover.tsx'
+import { DancingCover, Scene } from '../library/Cover.tsx'
 import { FavoriteButton } from '../library/FavoriteButton.tsx'
 import { PlayButton, Seek } from './controls.tsx'
 import { LyricsPanel } from './LyricsPanel.tsx'
@@ -59,8 +59,7 @@ export function NowPlaying({
       aria-label="Reproductor"
       className="fixed inset-0 z-20 flex flex-col overflow-hidden bg-shell on-tint"
     >
-      <CoverBackdrop item={item} />
-      {item.cover_url && <span className="absolute inset-0 bg-shell/65" />}
+      <Scene item={item} playing={player.playing} />
       <div className="relative mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col px-6 pt-3 pb-[calc(1.25rem+var(--safe))] md:px-12 md:pt-6">
         <div className="flex items-center justify-between">
           <button
@@ -94,23 +93,13 @@ export function NowPlaying({
             </div>
           ) : (
             <div className="grid min-h-0 flex-1 place-items-center md:h-full">
-              {item.cover_url ? (
-                <Cover
-                  item={item}
-                  className="aspect-square max-h-full w-full max-w-md rounded-2xl! object-contain!"
-                />
-              ) : (
-                <Egg
-                  id={item.id}
-                  className={`h-full max-h-[26rem] w-full ${player.playing ? 'rocking' : ''}`}
-                />
-              )}
+              <DancingCover item={item} playing={player.playing} />
             </div>
           )}
 
           <div>
             <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
+              <div key={item.id} className="arrive min-w-0 flex-1">
                 <Link
                   to={`/ver/${item.id}`}
                   onNavigate={onClose}

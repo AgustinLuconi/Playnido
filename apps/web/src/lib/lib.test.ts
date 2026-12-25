@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type MediaItem } from './api.ts'
 import { eggFor } from './egg.ts'
+import { moodFor } from './mood.ts'
 import { lineAt, parseLyrics } from './lrc.ts'
 import { search } from './search.ts'
 import { formatSize, formatTime } from './format.ts'
@@ -26,6 +27,27 @@ describe('huevos', () => {
   it('usa todos los colores', () => {
     const shells = new Set(Array.from({ length: 300 }, (_, i) => eggFor(`tema-${i}`).shell))
     expect(shells.size).toBe(6)
+  })
+})
+
+describe('ánimo de cada tema', () => {
+  it('es siempre el mismo y sus colores acompañan al huevo', () => {
+    expect(moodFor('abc')).toEqual(moodFor('abc'))
+    expect(moodFor('abc').colors[0]).toBe(eggFor('abc').shell)
+  })
+  it('reparte todos los colores y movimientos', () => {
+    const moods = Array.from({ length: 400 }, (_, i) => moodFor(`tema-${i}`))
+    expect(new Set(moods.map((mood) => mood.colors.join())).size).toBe(18)
+    expect(new Set(moods.map((mood) => mood.move)).size).toBe(4)
+    expect(moods.every(({ tempo }) => tempo >= 1.8 && tempo <= 3.2)).toBe(true)
+  })
+  it('coincide con la app del teléfono', () => {
+    // Los mismos valores están en `units_test.dart`.
+    expect(['a', 'tema-1', 'tema-2'].map((id) => moodFor(id))).toEqual([
+      { colors: ['#2f9c8b', '#f08a6c', '#f6d98a'], move: 'salto', tempo: 1.8 },
+      { colors: ['#a8a065', '#6fbcb0', '#c4cf6a'], move: 'salto', tempo: 3 },
+      { colors: ['#9fcfc4', '#f4a98c', '#f5dc8c'], move: 'vaiven', tempo: 2.2 },
+    ])
   })
 })
 

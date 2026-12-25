@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { MediaItem, Playlist } from '../lib/api.ts'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
-import { Cover } from './Cover.tsx'
+import { Cover, PlayingBars } from './Cover.tsx'
 import { FavoriteButton } from './FavoriteButton.tsx'
 import { ItemMenu } from './ItemMenu.tsx'
 
@@ -50,7 +50,10 @@ function Track({ item, list, onMenu }: { item: MediaItem; list: MediaItem[]; onM
         onClick={() => (isCurrent ? player.toggle() : player.play(list, item))}
         className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 text-left disabled:cursor-default"
       >
-        <Cover item={item} className={`size-12 shrink-0 ${isReady ? '' : 'opacity-50'}`} />
+        <span className={`relative size-12 shrink-0 rounded-md ${isReady ? '' : 'opacity-50'}`}>
+          <Cover item={item} className="size-12" />
+          {isCurrent && <PlayingBars item={item} playing={player.playing} />}
+        </span>
         <span className="min-w-0 flex-1">
           <span
             className={`block truncate font-semibold ${isCurrent ? 'text-teal underline decoration-yolk decoration-3 underline-offset-4' : ''}`}

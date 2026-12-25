@@ -1,6 +1,7 @@
 import { ChevronDown, Headphones, Maximize, PictureInPicture2 } from 'lucide-react'
 import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import { useBackToClose } from '../lib/useBackToClose.ts'
+import { VideoLight } from './VideoLight.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 
 /** El video a pantalla completa de la app, o chico en una esquina mientras se busca otra cosa. */
@@ -49,12 +50,13 @@ export function VideoStage({ visible, children }: { visible: boolean; children: 
         !visible
           ? ''
           : open
-            ? 'fixed inset-0 z-[5] flex flex-col bg-black pb-[calc(var(--bar-h)+var(--safe))] text-white'
+            ? 'fixed inset-0 z-[5] flex flex-col overflow-hidden bg-black pb-[calc(var(--bar-h)+var(--safe))] text-white'
             : 'fixed right-3 bottom-[calc(var(--nav-h)+var(--bar-h)+var(--safe)+0.75rem)] z-[5] aspect-video w-44 overflow-hidden rounded-lg bg-black shadow-xl md:w-72'
       }
     >
+      {open && <VideoLight video={video} playing={player.playing} />}
       {open && (
-        <div className="flex items-center gap-1 px-2 py-2 [&_button]:text-white [&_button:hover]:bg-white/20">
+        <div className="relative flex items-center gap-1 px-2 py-2 [&_button]:text-white [&_button:hover]:bg-white/20">
           <button
             type="button"
             className="btn-icon mr-auto"
@@ -110,7 +112,7 @@ export function VideoStage({ visible, children }: { visible: boolean; children: 
           </button>
         </div>
       )}
-      <div className={open ? 'min-h-0 flex-1' : 'h-full'}>{children}</div>
+      <div className={open ? 'relative min-h-0 flex-1' : 'h-full'}>{children}</div>
     </section>
   )
 }

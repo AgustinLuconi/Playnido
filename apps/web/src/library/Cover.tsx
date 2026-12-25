@@ -1,6 +1,7 @@
 import { useId, useMemo, type CSSProperties } from 'react'
 import type { MediaItem } from '../lib/api.ts'
 import { eggFor } from '../lib/egg.ts'
+import { moodFor } from '../lib/mood.ts'
 
 const EGG_SHAPE = 'M32 6c10.500 0 18 15.500 18 28a18 18 0 0 1-36 0C14 21.500 21.500 6 32 6z'
 
@@ -55,14 +56,101 @@ export function WideCover({ item }: { item: MediaItem }) {
   )
 }
 
-/** El color de fondo de algo: su tapa muy desenfocada, o el de su huevo. */
-export function CoverBackdrop({ item }: { item: MediaItem }) {
+/** El fondo de lo que suena: los colores de su tapa o de su ánimo, que se mezclan de a poco. */
+export function Scene({ item, playing }: { item: MediaItem; playing: boolean }) {
   const url = coverUrl(item)
-  return url ? (
-    <Backdrop url={url} />
-  ) : (
-    <span className="egg-tint absolute inset-0 [--tint:60%] dark:[--tint:45%]" style={tint(item)} />
+  return (
+    <span
+      key={item.id}
+      className="scene arrive-soft absolute inset-0 overflow-hidden"
+      style={moodStyle(item.id)}
+      data-playing={playing}
+      aria-hidden="true"
+    >
+      {url ? (
+        <>
+          <img src={url} alt="" className="scene-cover" />
+          <img src={url} alt="" className="scene-cover scene-cover-back" />
+          <span className="absolute inset-0 bg-shell/60" />
+        </>
+      ) : (
+        <>
+          <span className="scene-light scene-light-1" />
+          <span className="scene-light scene-light-2" />
+          <span className="scene-light scene-light-3" />
+        </>
+      )}
+    </span>
   )
+}
+
+/** La tapa o el huevo en grande, con el movimiento de cada tema y ondas que salen de él. */
+export function DancingCover({ item, playing }: { item: MediaItem; playing: boolean }) {
+  const url = coverUrl(item)
+  const { move } = moodFor(item.id)
+  const { tilt } = eggFor(item.id)
+  return (
+    <div
+      key={item.id}
+      className={`arrive grid h-full min-h-0 w-full place-items-center ${url ? '[--much:0.3]' : ''}`}
+      style={moodStyle(item.id)}
+      data-playing={playing}
+    >
+      {url ? (
+        <div className="relative grid aspect-square max-h-full min-h-0 w-[84%] max-w-md place-items-center">
+          <span className="wave absolute inset-0 rounded-2xl border-3 border-ink" />
+          <span className="wave wave-late absolute inset-0 rounded-2xl border-3 border-ink" />
+          <img
+            src={url}
+            alt=""
+            className={`move move-${move} absolute inset-0 h-full w-full rounded-2xl object-contain`}
+          />
+        </div>
+      ) : (
+        <div className="relative h-full max-h-[26rem] min-h-0 w-full">
+          <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
+            <g transform={`rotate(${tilt} 32 32)`} className="fill-none stroke-ink">
+              <path d={EGG_SHAPE} className="wave" />
+              <path d={EGG_SHAPE} className="wave wave-late" />
+            </g>
+          </svg>
+          <div className={`move move-${move} absolute inset-0`}>
+            <Egg id={item.id} className="h-full w-full" />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Tres barritas que suben y bajan sobre la tapa de lo que está sonando. */
+export function PlayingBars({ item, playing }: { item: MediaItem; playing: boolean }) {
+  return (
+    <span
+      className="bars absolute inset-0 grid place-items-center rounded-[inherit] bg-black/45"
+      style={moodStyle(item.id)}
+      data-playing={playing}
+      aria-hidden="true"
+    >
+      <span className="flex h-5 items-end gap-[3px]">
+        <i />
+        <i />
+        <i />
+      </span>
+    </span>
+  )
+}
+
+function moodStyle(id: string) {
+  const { colors, tempo } = moodFor(id)
+  const [first, second, third] = colors
+  return {
+    '--egg': first,
+    '--light-1': first,
+    '--light-2': second,
+    '--light-3': third,
+    '--tempo': `${tempo}s`,
+  } as CSSProperties
 }
 
 function Backdrop({ url }: { url: string }) {

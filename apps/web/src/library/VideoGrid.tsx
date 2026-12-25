@@ -5,7 +5,7 @@ import { Link } from '../lib/Link.tsx'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
 import { startPosition } from '../player/resume.ts'
-import { WideCover } from './Cover.tsx'
+import { PlayingBars, WideCover } from './Cover.tsx'
 import { FavoriteButton } from './FavoriteButton.tsx'
 import { isWaiting } from './waiting.ts'
 import { ItemMenu } from './ItemMenu.tsx'
@@ -60,6 +60,7 @@ function VideoCard({
         className={`relative block overflow-hidden bg-line ${isRow ? 'size-20 shrink-0 rounded-lg sm:aspect-video sm:h-auto sm:w-full sm:rounded-xl' : 'aspect-video w-full rounded-xl'}`}
       >
         <WideCover item={item} />
+        {isCurrent && <PlayingBars item={item} playing={player.playing} />}
         {isReady && (
           <span className={`absolute rounded bg-black/80 px-1.5 text-white tabular-nums ${isRow ? 'right-1 bottom-1 text-xs sm:right-2 sm:bottom-2 sm:text-sm' : 'right-2 bottom-2 text-sm'}`}>
             {formatTime(item.duration_seconds)}

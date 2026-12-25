@@ -45,7 +45,9 @@ export function FavoriteButton({ item }: { item: MediaItem }) {
       title={isFavorite ? 'Quitar de favoritos' : 'Agregar a favoritos'}
       onClick={() => toggle.mutate(!isFavorite)}
     >
-      <Heart className={`size-5 ${isFavorite ? 'fill-yolk text-yolk' : ''}`} />
+      <Heart
+        className={`size-5 ${isFavorite ? 'fill-yolk text-yolk' : ''} ${isFavorite && toggle.variables ? 'pop' : ''}`}
+      />
     </button>
   )
 }
