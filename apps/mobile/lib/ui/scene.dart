@@ -163,8 +163,9 @@ class _CoverLights extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                _turning(side * 1.7, Offset.zero, 1),
-                _turning(side * 0.95, Offset(side * 0.16, side * 0.14), -2),
+                // Las dos tapan todo aunque giren: así no se les ve el borde.
+                _turning(side * 1.9, 1),
+                Opacity(opacity: 0.5, child: _turning(side * 1.45, -2)),
               ],
             ),
           );
@@ -173,28 +174,23 @@ class _CoverLights extends StatelessWidget {
     ),
   );
 
-  Widget _turning(double side, Offset from, double laps) => Transform.translate(
-    offset: from,
-    child: OverflowBox(
-      minWidth: 0,
-      minHeight: 0,
-      maxWidth: side,
-      maxHeight: side,
-      child: RotationTransition(
-        turns: time.drive(Tween(begin: 0, end: laps)),
-        child: ClipOval(
-          child: Image.file(
-            file,
-            width: side,
-            height: side,
-            fit: BoxFit.cover,
-            cacheWidth: 12,
-            filterQuality: FilterQuality.high,
-            gaplessPlayback: true,
-            excludeFromSemantics: true,
-            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-          ),
-        ),
+  Widget _turning(double side, double laps) => OverflowBox(
+    minWidth: 0,
+    minHeight: 0,
+    maxWidth: side,
+    maxHeight: side,
+    child: RotationTransition(
+      turns: time.drive(Tween(begin: 0, end: laps)),
+      child: Image.file(
+        file,
+        width: side,
+        height: side,
+        fit: BoxFit.cover,
+        cacheWidth: 12,
+        filterQuality: FilterQuality.high,
+        gaplessPlayback: true,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => const SizedBox.shrink(),
       ),
     ),
   );
