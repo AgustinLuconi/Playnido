@@ -13,7 +13,7 @@ docker compose up --build -d
 docker compose exec api media crear-admin --email vos@ejemplo.com --nombre "Tu nombre"
 ```
 
-Abrí http://localhost:8080 y entrá con esa cuenta. Desde **Invitar** sacás enlaces para que otras personas creen la suya.
+Abrí http://localhost:8080 y entrá con esa cuenta. Tocá tu huevo (**Tu cuenta**) y desde **Invitar** sacás enlaces para que otras personas creen la suya.
 
 ## Publicar
 

@@ -19,8 +19,8 @@ export function AdminPage() {
   const claims = queue.data?.claims ?? []
 
   return (
-    <div className="mt-8 space-y-12">
-      <h1 className="text-3xl font-bold tracking-tight">Moderación</h1>
+    <div className="space-y-12">
+      <h1 className="page-title">Moderación</h1>
       <Alert error={queue.error} />
       <Section title="Reclamos de derechos" empty={queue.isSuccess && !claims.length}>
         {claims.map((claim) => (

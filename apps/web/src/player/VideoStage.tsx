@@ -1,5 +1,6 @@
 import { ChevronDown, Headphones, Maximize, PictureInPicture2 } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useBackToClose } from '../lib/useBackToClose.ts'
 import { usePlayer } from './PlayerContext.tsx'
 
 /** El video a pantalla completa de la app, o chico en una esquina mientras se busca otra cosa. */
@@ -35,28 +36,21 @@ export function VideoStage({ visible, children }: { visible: boolean; children: 
       .catch(() => undefined)
 
   const open = visible && expanded
-  // El botón atrás del celular achica el video en vez de salir de la página.
-  useEffect(() => {
-    const isVideoEntry = () => Boolean((history.state as { video?: boolean } | null)?.video)
-    if (open && !isVideoEntry()) history.pushState({ video: true }, '', location.href)
-    if (!open && isVideoEntry()) history.back()
-    if (!open) return
-    const onBack = () => !isVideoEntry() && setExpanded(false)
-    window.addEventListener('popstate', onBack)
-    return () => window.removeEventListener('popstate', onBack)
-  }, [open, setExpanded])
+  const shrink = useCallback(() => setExpanded(false), [setExpanded])
+  useBackToClose('video', open, shrink)
 
   return (
     <section
       ref={ref}
       aria-label="Video"
       hidden={!visible}
+      data-stage={open ? 'open' : undefined}
       className={
         !visible
           ? ''
           : open
-            ? 'fixed inset-0 z-[5] flex flex-col bg-black pb-[calc(6.75rem+env(safe-area-inset-bottom))] text-white'
-            : 'fixed right-3 bottom-[calc(7.5rem+env(safe-area-inset-bottom))] z-[5] aspect-video w-44 overflow-hidden rounded-lg bg-black shadow-xl md:w-72'
+            ? 'fixed inset-0 z-[5] flex flex-col bg-black pb-[calc(var(--bar-h)+var(--safe))] text-white'
+            : 'fixed right-3 bottom-[calc(var(--nav-h)+var(--bar-h)+var(--safe)+0.75rem)] z-[5] aspect-video w-44 overflow-hidden rounded-lg bg-black shadow-xl md:w-72'
       }
     >
       {open && (

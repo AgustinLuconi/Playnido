@@ -25,8 +25,8 @@ export function AccountPage({ user }: { user: User }) {
   })
 
   return (
-    <div className="mt-8 max-w-lg">
-      <h1 className="text-3xl font-bold tracking-tight">
+    <div className="max-w-lg">
+      <h1 className="page-title">
         {user.handle ? 'Tu canal' : 'Creá tu canal'}
       </h1>
       <p className="mt-2 text-soft">

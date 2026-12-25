@@ -13,6 +13,33 @@
   --c-on-teal: light-dark(#ffffff, #0f1e1c);
   --c-yolk: light-dark(#e09a12, #f4bd45);
   --c-alert: light-dark(#a3283c, #ff9dab);
+  /* Lo que ocupan abajo las secciones y el reproductor. Son cero cuando no están. */
+  --nav-h: 0px;
+  --bar-h: 0px;
+  --safe: env(safe-area-inset-bottom, 0px);
+}
+:root:has([data-nav]) {
+  --nav-h: 3.75rem;
+}
+:root:has([data-bar]) {
+  --bar-h: 4.5rem;
+}
+@media (width >= 48rem) {
+  :root:has([data-nav]) {
+    --nav-h: 0px;
+  }
+  :root:has([data-bar]) {
+    --bar-h: 5.75rem;
+  }
+}
+/* Con un video abierto, en el celular las secciones le dejan el lugar. */
+@media (width < 48rem) {
+  :root:has([data-stage='open']) {
+    --nav-h: 0px;
+    [data-nav] {
+      display: none;
+    }
+  }
 }
 
 @theme inline {
@@ -79,8 +106,21 @@
   .btn-icon {
     @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-line disabled:opacity-40;
   }
-  .tab {
-    @apply text-2xl leading-none font-bold tracking-tight sm:text-3xl md:text-5xl;
+  .page-title {
+    @apply text-3xl leading-tight font-bold tracking-tight md:text-4xl;
+  }
+  .search {
+    @apply min-h-12 w-full rounded-full bg-lift pr-4 pl-12 placeholder:text-soft;
+  }
+  .nav-item {
+    @apply flex flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-soft transition-colors hover:text-ink aria-[current]:font-semibold aria-[current]:text-ink md:min-h-11 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base md:hover:bg-line/60 md:aria-[current]:bg-line;
+  }
+  /* El color de cada huevo, suave, detrás de él. */
+  .egg-tint {
+    background: color-mix(in oklab, var(--egg) var(--tint, 38%), var(--c-lift));
+  }
+  .on-tint {
+    --c-line: color-mix(in oklab, var(--c-ink) 22%, transparent);
   }
   .field {
     @apply mt-1 block min-h-12 w-full rounded-lg border border-soft bg-lift px-3 text-ink;
@@ -113,5 +153,54 @@
     border: 0;
     border-radius: 50%;
     background: var(--c-ink);
+  }
+  /* En el celular, la posición es el borde de arriba del reproductor. */
+  @media (width < 48rem) {
+    .range-edge {
+      height: 20px;
+    }
+    .range-edge::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 0;
+    }
+    .range-edge::-moz-range-track {
+      height: 4px;
+      border-radius: 0;
+    }
+    .range-edge::-webkit-slider-thumb {
+      width: 12px;
+      height: 12px;
+      margin-top: -4px;
+    }
+    .range-edge::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+    }
+  }
+}
+
+/* Mientras suena, el huevo se hamaca como si estuviera por nacer algo. */
+@media (prefers-reduced-motion: no-preference) {
+  .rocking {
+    animation: rock 2.4s ease-in-out infinite;
+    transform-origin: 50% 88%;
+  }
+  .sheet[open] {
+    animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+@keyframes rock {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
   }
 }

@@ -1,11 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CircleUserRound, LogOut, ShieldCheck, UserPlus } from 'lucide-react'
+import { Clapperboard, Compass, ListMusic, Music, type LucideIcon } from 'lucide-react'
 import { useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { BRAND } from './brand.ts'
 import { api, type MediaItem, type User } from './lib/api.ts'
 import { Link } from './lib/Link.tsx'
 import { refreshEvery } from './library/waiting.ts'
 import { navigate, usePath } from './lib/router.ts'
+import { AccountMenu, Storage } from './library/AccountMenu.tsx'
+import { Egg } from './library/Cover.tsx'
 import { InviteDialog } from './library/InviteDialog.tsx'
 import { LibraryPage } from './library/LibraryPage.tsx'
 import { useUploads } from './library/useUploads.ts'
@@ -62,6 +64,7 @@ export function Shell({ user }: { user: User | null }) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
   const [inviting, setInviting] = useState(false)
+  const [showAccount, setShowAccount] = useState(false)
 
   const upload = (files: File[]) => {
     const last = files.at(-1)
@@ -108,60 +111,31 @@ export function Shell({ user }: { user: User | null }) {
       saved={library.data?.saved}
       signedIn={user !== null}
     >
-      <div className="min-h-dvh pb-44" {...drag}>
-        <header className="mx-auto flex max-w-5xl items-center px-4 pt-4">
-          <Link to={user ? '/' : '/explorar'} className="mr-auto text-xl font-bold tracking-tight">
-            {BRAND}
-          </Link>
-          {!user && (
+      <div
+        className={`min-h-dvh pb-[calc(var(--nav-h)+var(--bar-h)+var(--safe)+2.5rem)] ${user ? 'md:pl-60' : ''}`}
+        {...drag}
+      >
+        <header
+          className={`mx-auto flex max-w-6xl items-center justify-between px-4 pt-3 md:px-8 ${user ? 'md:hidden' : ''}`}
+        >
+          <Brand to={user ? '/' : '/explorar'} />
+          {user ? (
+            <AccountButton user={user} onClick={() => setShowAccount(true)} />
+          ) : (
             <Link to="/" className="btn-main">
               Entrar
             </Link>
           )}
-          {user?.role === 'admin' && (
-            <>
-              <button
-                type="button"
-                className="btn-icon"
-                aria-label="Invitar"
-                title="Invitar"
-                onClick={() => setInviting(true)}
-              >
-                <UserPlus className="size-5" />
-              </button>
-              <Link
-                to="/moderacion"
-                className="btn-icon"
-                aria-label="Moderación"
-                title="Moderación"
-              >
-                <ShieldCheck className="size-5" />
-              </Link>
-            </>
-          )}
-          {user && (
-            <>
-              <Link to="/cuenta" className="btn-icon" aria-label="Tu canal" title="Tu canal">
-                <CircleUserRound className="size-5" />
-              </Link>
-              <button
-                type="button"
-                className="btn-icon"
-                aria-label="Cerrar sesión"
-                title="Cerrar sesión"
-                onClick={() => logout.mutate()}
-              >
-                <LogOut className="size-5" />
-              </button>
-            </>
-          )}
         </header>
-        <main className="mx-auto max-w-5xl px-4 pt-4">
-          {user ? <Tabs path={path} /> : path === '/explorar' && <h1 className="tab">Explorar</h1>}
-          {page()}
-        </main>
+        {user && (
+          <Sections path={path}>
+            {library.data && <Storage library={library.data} className="px-3" />}
+            <AccountButton user={user} onClick={() => setShowAccount(true)} showName />
+          </Sections>
+        )}
+        <main className="mx-auto max-w-6xl px-4 pt-3 md:px-8 md:pt-8">{page()}</main>
         {!user && (
-          <footer className="mx-auto mt-14 flex max-w-5xl gap-5 px-4 text-sm text-soft">
+          <footer className="mx-auto mt-14 flex max-w-6xl gap-5 px-4 text-sm md:px-8 text-soft">
             <Link to="/terminos" className="underline">
               Reglas y términos
             </Link>
@@ -191,34 +165,93 @@ export function Shell({ user }: { user: User | null }) {
         </div>
       )}
       <PlayerBar />
+      {user && showAccount && (
+        <AccountMenu
+          user={user}
+          library={library.data}
+          onInvite={() => {
+            setShowAccount(false)
+            setInviting(true)
+          }}
+          onLogout={() => logout.mutate()}
+          onClose={() => setShowAccount(false)}
+        />
+      )}
       {inviting && <InviteDialog onClose={() => setInviting(false)} />}
     </PlayerProvider>
   )
 }
 
-const TABS = [
-  { path: '/', label: 'Música' },
-  { path: '/videos', label: 'Videos' },
-  { path: '/listas', label: 'Listas' },
-  { path: '/explorar', label: 'Explorar' },
+const SECTIONS: { path: string; label: string; icon: LucideIcon }[] = [
+  { path: '/', label: 'Música', icon: Music },
+  { path: '/videos', label: 'Videos', icon: Clapperboard },
+  { path: '/listas', label: 'Listas', icon: ListMusic },
+  { path: '/explorar', label: 'Explorar', icon: Compass },
 ]
 
-function Tabs({ path }: { path: string }) {
+/** Las secciones: abajo y al alcance del pulgar en el celular, al costado en la compu. */
+function Sections({ path, children }: { path: string; children: ReactNode }) {
   return (
-    <nav aria-label="Secciones" className="flex gap-3 sm:gap-5">
-      {TABS.map((tab) => {
-        const active = tab.path === '/' ? path === '/' : path.startsWith(tab.path)
-        return (
-          <Link
-            key={tab.path}
-            to={tab.path}
-            aria-current={active ? 'page' : undefined}
-            className={`tab ${active ? '' : 'text-soft/70 hover:text-soft'}`}
-          >
-            {tab.label}
-          </Link>
-        )
-      })}
-    </nav>
+    <div
+      data-nav
+      className="fixed inset-x-0 bottom-0 z-11 border-t border-line bg-lift pb-(--safe) md:inset-y-0 md:z-1 md:right-auto md:flex md:w-60 md:flex-col md:border-t-0 md:border-r md:bg-shell md:px-3 md:pt-6 md:pb-[calc(var(--bar-h)+1rem)]"
+    >
+      <div className="hidden px-3 pb-6 md:block">
+        <Brand to="/" />
+      </div>
+      <nav
+        aria-label="Secciones"
+        className="grid h-(--nav-h) grid-cols-4 md:flex md:h-auto md:flex-col md:gap-1"
+      >
+        {SECTIONS.map(({ path: to, label, icon: Icon }) => {
+          const active = to === '/' ? path === '/' : path.startsWith(to)
+          return (
+            <Link key={to} to={to} aria-current={active ? 'page' : undefined} className="nav-item">
+              <Icon className={`size-6 md:size-5 ${active ? 'text-teal' : ''}`} aria-hidden="true" />
+              {label}
+            </Link>
+          )
+        })}
+      </nav>
+      <div className="mt-auto hidden space-y-4 md:block">{children}</div>
+    </div>
+  )
+}
+
+function Brand({ to }: { to: string }) {
+  return (
+    <Link to={to} className="inline-flex items-center gap-2 text-xl font-bold tracking-tight">
+      <img src="/icon.svg" alt="" className="size-8" />
+      {BRAND}
+    </Link>
+  )
+}
+
+/** Cada persona es un huevo, el mismo que se ve en su canal. */
+function AccountButton({
+  user,
+  onClick,
+  showName = false,
+}: {
+  user: User
+  onClick: () => void
+  showName?: boolean
+}) {
+  return (
+    <button
+      type="button"
+      aria-label="Tu cuenta"
+      onClick={onClick}
+      className={
+        showName
+          ? 'flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left font-medium hover:bg-line/60'
+          : 'btn-icon -mr-1.5'
+      }
+    >
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-line">
+        <Egg id={user.handle ?? user.id} className="size-8" />
+      </span>
+      {showName && <span className="truncate">{user.name}</span>}
+    </button>
   )
 }

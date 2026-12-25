@@ -2,14 +2,7 @@ import { ArrowUp, Repeat, Repeat1, Shuffle, X } from 'lucide-react'
 import { Cover } from '../library/Cover.tsx'
 import { Dialog } from '../library/Dialog.tsx'
 import { usePlayer } from './PlayerContext.tsx'
-import type { Repeat as RepeatMode } from './queue.ts'
-
-const NEXT_MODE: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
-const REPEAT_LABEL: Record<RepeatMode, string> = {
-  off: 'Sin repetir',
-  all: 'Repetir todo',
-  one: 'Repetir este',
-}
+import { NEXT_MODE, REPEAT_LABEL } from './queue.ts'
 
 export function QueueDialog({ onClose }: { onClose: () => void }) {
   const player = usePlayer()
