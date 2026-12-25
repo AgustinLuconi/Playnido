@@ -70,9 +70,10 @@ invite = parse_qs(urlsplit(request("POST", "/api/invites")["url"]).query)["invit
 
 with tempfile.TemporaryDirectory() as folder:
     # La biblioteca muestra primero lo más nuevo.
-    song(folder, "Segundo tema", 440, "-f", "lavfi", "-i", "mandelbrot=size=600x600",
-         "-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:v", "mjpeg",
-         "-disposition:v", "attached_pic")
+    picture = Path(folder, "tapa.jpg")
+    ffmpeg("-f", "lavfi", "-i", "mandelbrot=size=600x600", "-frames:v", "1", str(picture))
+    song(folder, "Segundo tema", 440, "-i", str(picture), "-map", "0:a", "-map", "1:v",
+         "-c:v", "copy", "-disposition:v", "attached_pic")
     song(folder, "Primer tema", 330)
     video = Path(folder, "Un video.mp4")
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=180",
