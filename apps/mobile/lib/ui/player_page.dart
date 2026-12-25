@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -76,8 +77,10 @@ class _PlayerPageState extends State<PlayerPage> {
           body: _WholeScreen(player: player),
         );
       }
-      return Scaffold(
+      final page = Scaffold(
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
+          backgroundColor: Colors.transparent,
           leading: IconButton(
             tooltip: 'Volver a la biblioteca',
             icon: const Icon(Icons.keyboard_arrow_down, size: 32),
@@ -97,23 +100,18 @@ class _PlayerPageState extends State<PlayerPage> {
                   children: [
                     Expanded(child: _picture(item)),
                     _controls(context, item),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                   ],
                 ),
         ),
       );
+      return player.showsVideo
+          ? ColoredBox(color: context.palette.shell, child: page)
+          : _Backdrop(account: widget.account, item: item, child: page);
     },
   );
 
   List<Widget> _tools(BuildContext context, Media item) => [
-    if (item.hasLyrics)
-      IconButton(
-        tooltip: _lyrics ? 'Cerrar la letra' : 'Letra',
-        isSelected: _lyrics,
-        icon: const Icon(Icons.lyrics_outlined),
-        selectedIcon: Icon(Icons.lyrics, color: context.palette.teal),
-        onPressed: () => setState(() => _lyrics = !_lyrics),
-      ),
     if (player.canAudioOnly)
       IconButton(
         tooltip: player.audioOnly ? 'Ver el video' : 'Solo audio',
@@ -139,11 +137,6 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     IconButton(
-      tooltip: 'Lo que sigue',
-      icon: const Icon(Icons.queue_music),
-      onPressed: () => _showQueue(context),
-    ),
-    IconButton(
       tooltip: 'Más opciones',
       icon: const Icon(Icons.more_vert),
       onPressed: () => showItemMenu(context, widget.account, item),
@@ -156,11 +149,17 @@ class _PlayerPageState extends State<PlayerPage> {
       ? ColoredBox(color: Colors.black, child: player.view())
       : Padding(
           padding: const EdgeInsets.all(24),
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: Cover(item: item, covers: widget.account.covers, radius: 14),
-            ),
+          child: WithCover(
+            item: item,
+            covers: widget.account.covers,
+            builder: (context, file) => file == null
+                ? _RockingEgg(id: item.id, moving: player.wanted)
+                : Center(
+                    child: AspectRatio(
+                      aspectRatio: 1,
+                      child: Cover(item: item, covers: widget.account.covers, radius: 18),
+                    ),
+                  ),
           ),
         );
 
@@ -180,14 +179,14 @@ class _PlayerPageState extends State<PlayerPage> {
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 25, height: 1.15, fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontSize: 27, height: 1.15, fontWeight: FontWeight.w700),
                   ),
                   if (item.artist != null)
                     Text(
                       item.artist!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 17, color: context.palette.soft),
+                      style: const TextStyle(fontSize: 18),
                     ),
                 ],
               ),
@@ -212,15 +211,20 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
           ),
         const SizedBox(height: 8),
-        SeekBar(player: player),
+        SliderTheme(
+          data: SliderTheme.of(
+            context,
+          ).copyWith(inactiveTrackColor: context.palette.ink.withValues(alpha: 0.22)),
+          child: SeekBar(player: player, color: context.palette.ink),
+        ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
               tooltip: 'Mezclar',
               isSelected: player.queue.shuffled,
+              style: _chosen(context, player.queue.shuffled),
               icon: const Icon(Icons.shuffle),
-              selectedIcon: Icon(Icons.shuffle, color: context.palette.yolk),
               onPressed: () => player.setShuffled(!player.queue.shuffled),
             ),
             ..._mainButtons(player),
@@ -230,16 +234,59 @@ class _PlayerPageState extends State<PlayerPage> {
                 Repeat.all => 'Repetir este',
                 Repeat.one => 'No repetir',
               },
-              icon: Icon(
-                player.repeat == Repeat.one ? Icons.repeat_one : Icons.repeat,
-                color: player.repeat == Repeat.off ? null : context.palette.yolk,
-              ),
+              style: _chosen(context, player.repeat != Repeat.off),
+              icon: Icon(player.repeat == Repeat.one ? Icons.repeat_one : Icons.repeat),
               onPressed: () =>
                   player.setRepeat(Repeat.values[(player.repeat.index + 1) % Repeat.values.length]),
             ),
           ],
         ),
+        const SizedBox(height: 4),
+        Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              if (item.hasLyrics)
+                _labeled(
+                  context,
+                  tooltip: _lyrics ? 'Cerrar la letra' : 'Letra',
+                  label: 'Letra',
+                  icon: Icons.lyrics_outlined,
+                  chosen: _lyrics,
+                  onPressed: () => setState(() => _lyrics = !_lyrics),
+                ),
+              _labeled(
+                context,
+                tooltip: 'Lo que sigue',
+                label: 'Lo que sigue',
+                icon: Icons.queue_music,
+                onPressed: () => _showQueue(context),
+              ),
+            ],
+          ),
+        ),
       ],
+    ),
+  );
+
+  Widget _labeled(
+    BuildContext context, {
+    required String tooltip,
+    required String label,
+    required IconData icon,
+    required VoidCallback onPressed,
+    bool chosen = false,
+  }) => Tooltip(
+    message: tooltip,
+    child: TextButton.icon(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        foregroundColor: chosen ? context.palette.shell : context.palette.ink,
+        backgroundColor: chosen ? context.palette.ink : null,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
     ),
   );
 
@@ -252,6 +299,113 @@ class _PlayerPageState extends State<PlayerPage> {
       builder: (_) =>
           FractionallySizedBox(heightFactor: 0.75, child: _QueueSheet(account: widget.account)),
     ),
+  );
+}
+
+/// Marca lo que está prendido de forma que se vea sobre cualquier color.
+ButtonStyle? _chosen(BuildContext context, bool chosen) => chosen
+    ? IconButton.styleFrom(
+        backgroundColor: context.palette.ink,
+        foregroundColor: context.palette.shell,
+      )
+    : null;
+
+/// El fondo toma el color del huevo, o el de la tapa muy desenfocada.
+class _Backdrop extends StatelessWidget {
+  const _Backdrop({required this.account, required this.item, required this.child});
+
+  final Account account;
+  final Media item;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => WithCover(
+    item: item,
+    covers: account.covers,
+    builder: (context, file) {
+      final palette = context.palette;
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(
+            color: file == null
+                ? eggTint(context, item.id, amount: dark ? 0.45 : 0.6)
+                : palette.shell,
+          ),
+          if (file != null)
+            // Al agrandar una imagen diminuta queda desenfocada sin gastar en un filtro.
+            Opacity(
+              opacity: 0.32,
+              child: Image.file(
+                file,
+                fit: BoxFit.cover,
+                cacheWidth: 12,
+                filterQuality: FilterQuality.high,
+                gaplessPlayback: true,
+                excludeFromSemantics: true,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          KeyedSubtree(key: const ValueKey('pantalla'), child: child),
+        ],
+      );
+    },
+  );
+}
+
+/// Mientras suena, el huevo se hamaca como si estuviera por nacer algo.
+class _RockingEgg extends StatefulWidget {
+  const _RockingEgg({required this.id, required this.moving});
+
+  final String id;
+  final bool moving;
+
+  @override
+  State<_RockingEgg> createState() => _RockingEggState();
+}
+
+class _RockingEggState extends State<_RockingEgg> with SingleTickerProviderStateMixin {
+  late final _swing = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _update();
+  }
+
+  @override
+  void didUpdateWidget(_RockingEgg old) {
+    super.didUpdateWidget(old);
+    _update();
+  }
+
+  void _update() {
+    if (widget.moving && !MediaQuery.disableAnimationsOf(context)) {
+      if (!_swing.isAnimating) unawaited(_swing.repeat());
+    } else {
+      _swing.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _swing.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _swing,
+    builder: (context, egg) => Transform.rotate(
+      angle: sin(_swing.value * 2 * pi) * 4 * pi / 180,
+      alignment: const Alignment(0, 0.7),
+      child: egg,
+    ),
+    child: RepaintBoundary(child: Egg(id: widget.id)),
   );
 }
 

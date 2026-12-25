@@ -130,6 +130,7 @@ void main() {
 
     // La letra acompaña a la música.
     await tap(find.text('Vals de Eva'));
+    await ask('foto sonando');
     await tap(find.byTooltip('Letra'));
     await tap(find.text('da vueltas en el patio'));
     await until('la letra lleva a esa parte', () => position() >= 60000);
@@ -144,6 +145,9 @@ void main() {
     await untilPlaying('sigue después de salir');
     await ask('volver');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
+
+    await tap(find.text('Listas'));
+    await ask('foto listas');
 
     // El video se ve, cambia de calidad y queda flotando al ir al inicio.
     await account.downloads.remove(video.id);

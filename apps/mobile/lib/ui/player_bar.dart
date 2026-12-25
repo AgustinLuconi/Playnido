@@ -18,9 +18,12 @@ class FloatingScope extends InheritedWidget {
 
 /// Lo que suena, abajo de todas las pantallas.
 class PlayerBar extends StatelessWidget {
-  const PlayerBar({super.key, required this.account});
+  const PlayerBar({super.key, required this.account, this.atBottom = true});
 
   final Account account;
+
+  /// Si no hay nada más abajo, deja lugar para los gestos de Android.
+  final bool atBottom;
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -34,6 +37,7 @@ class PlayerBar extends StatelessWidget {
         color: palette.lift,
         child: SafeArea(
           top: false,
+          bottom: atBottom,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -53,8 +57,8 @@ class PlayerBar extends StatelessWidget {
                   child: Row(
                     children: [
                       SizedBox(
-                        width: player.showsVideo ? 78 : 44,
-                        height: 44,
+                        width: player.showsVideo ? 85 : 48,
+                        height: 48,
                         child: Cover(item: item, covers: account.covers),
                       ),
                       const SizedBox(width: 12),
@@ -81,9 +85,9 @@ class PlayerBar extends StatelessWidget {
                           ],
                         ),
                       ),
-                      IconButton(
+                      IconButton.filled(
                         tooltip: player.wanted ? 'Pausar' : 'Reproducir',
-                        iconSize: 32,
+                        iconSize: 28,
                         icon: Icon(player.wanted ? Icons.pause : Icons.play_arrow),
                         onPressed: player.toggle,
                       ),

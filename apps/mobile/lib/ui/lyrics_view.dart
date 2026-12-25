@@ -78,12 +78,12 @@ class _LyricsViewState extends State<LyricsView> {
                       child: Text(
                         line.text.isEmpty && line.at != null ? '♪' : line.text,
                         style: TextStyle(
-                          fontSize: 23,
+                          fontSize: 25,
                           height: 1.25,
                           fontWeight: FontWeight.w600,
                           color: line.at == null || index == current
                               ? context.palette.ink
-                              : context.palette.soft.withValues(alpha: 0.75),
+                              : context.palette.ink.withValues(alpha: 0.55),
                         ),
                       ),
                     ),

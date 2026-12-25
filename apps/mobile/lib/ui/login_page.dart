@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../brand.dart';
+import 'cover.dart';
 import 'theme.dart';
 
 class LoginPage extends StatefulWidget {
@@ -72,6 +73,7 @@ class _LoginPageState extends State<LoginPage> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   spacing: 16,
                   children: [
+                    const Align(alignment: Alignment.centerLeft, child: Logo(size: 72)),
                     const Text(
                       brand,
                       style: TextStyle(fontSize: 44, height: 1, fontWeight: FontWeight.w700),

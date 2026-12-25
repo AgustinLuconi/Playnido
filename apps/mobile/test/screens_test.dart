@@ -107,6 +107,38 @@ void main() {
     expect(find.text('Tema b'), findsNothing);
   });
 
+  testWidgets('la cuenta dice quién entró y pregunta antes de salir', (tester) async {
+    await open(tester);
+    await tapAndWait(tester, find.byTooltip('Tu cuenta'));
+    expect(find.text('ana@test.com'), findsOneWidget);
+    await tapAndWait(tester, find.text('Cerrar sesión'));
+    expect(find.text('¿Cerrar sesión?'), findsOneWidget);
+  });
+
+  testWidgets('las listas entran con letra grande y se abren', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester);
+    server.playlists = [
+      {
+        'id': 'l1',
+        'name': 'Asado',
+        'item_ids': ['a', 'b', 'c', 'v'],
+      },
+    ];
+    await tester.runAsync(phone.account.library.refresh);
+    await tester.pump();
+    await tapAndWait(tester, find.text('Listas'));
+    await tester.scrollUntilVisible(
+      find.text('Asado'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tapAndWait(tester, find.text('Asado'));
+    expect(find.text('4 temas'), findsOneWidget);
+    expect(find.text('Tema a'), findsOneWidget);
+  });
+
   testWidgets('crea una lista y le agrega un tema', (tester) async {
     await open(tester);
     await tapAndWait(tester, find.byTooltip('Más opciones para Tema c'));

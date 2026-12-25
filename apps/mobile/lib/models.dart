@@ -1,16 +1,23 @@
 enum MediaKind { audio, video }
 
 class User {
-  const User({required this.id, required this.email, required this.name});
+  const User({required this.id, required this.email, required this.name, this.handle});
 
-  factory User.fromJson(Map<String, dynamic> json) =>
-      User(id: json['id'] as String, email: json['email'] as String, name: json['name'] as String);
+  factory User.fromJson(Map<String, dynamic> json) => User(
+    id: json['id'] as String,
+    email: json['email'] as String,
+    name: json['name'] as String,
+    handle: json['handle'] as String?,
+  );
 
   final String id;
   final String email;
   final String name;
 
-  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name};
+  /// El nombre de su canal, si ya lo creó.
+  final String? handle;
+
+  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name, 'handle': handle};
 }
 
 /// El canal de quien publicó algo.

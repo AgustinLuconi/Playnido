@@ -60,6 +60,17 @@ class _ExploreSliverState extends State<ExploreSliver> {
                 for (final show in _Show.values)
                   ChoiceChip(
                     label: Text(show.label),
+                    labelStyle: TextStyle(
+                      fontFamily: 'Gabarito',
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: _show == show ? context.palette.shell : context.palette.ink,
+                    ),
+                    backgroundColor: context.palette.line,
+                    selectedColor: context.palette.ink,
+                    side: BorderSide.none,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
                     showCheckmark: false,
                     selected: _show == show,
                     onSelected: (_) => setState(() => _show = show),
@@ -149,6 +160,7 @@ class _PagesSliverState extends State<_PagesSliver> {
             return MediaTile(
               account: widget.account,
               item: items[index],
+              large: items[index].isVideo,
               onPlay: () => playFrom(context, widget.account, items, item: items[index]),
             );
           }
@@ -237,27 +249,35 @@ class _ChannelPageState extends State<ChannelPage> {
   Widget build(BuildContext context) {
     final channel = _channel;
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.channel.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
-        ),
-      ),
+      appBar: AppBar(),
       bottomNavigationBar: PlayerBar(account: widget.account),
       body: CustomScrollView(
         slivers: [
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Container(
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: eggTint(context, _handle),
+                borderRadius: BorderRadius.circular(24),
+              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  SizedBox.square(dimension: 76, child: Egg(id: _handle)),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Text(
+                          widget.channel.name,
+                          style: const TextStyle(
+                            fontSize: 26,
+                            height: 1.15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                         Text(
                           [
                             '@$_handle',
@@ -266,23 +286,31 @@ class _ChannelPageState extends State<ChannelPage> {
                                   ? '1 seguidor'
                                   : '${channel.followers} seguidores',
                           ].join(', '),
-                          style: TextStyle(fontSize: 16, color: context.palette.soft),
+                          style: const TextStyle(fontSize: 16),
                         ),
                         if (channel?.bio case final bio?) ...[
                           const SizedBox(height: 8),
                           Text(bio, style: const TextStyle(fontSize: 17)),
                         ],
+                        if (channel != null && !channel.mine) ...[
+                          const SizedBox(height: 12),
+                          channel.following
+                              ? FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: context.palette.lift,
+                                    foregroundColor: context.palette.ink,
+                                  ),
+                                  onPressed: () => _follow(false),
+                                  child: const Text('Siguiendo'),
+                                )
+                              : FilledButton(
+                                  onPressed: () => _follow(true),
+                                  child: const Text('Seguir'),
+                                ),
+                        ],
                       ],
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  if (channel != null && !channel.mine)
-                    channel.following
-                        ? TextButton(
-                            onPressed: () => _follow(false),
-                            child: const Text('Siguiendo'),
-                          )
-                        : FilledButton(onPressed: () => _follow(true), child: const Text('Seguir')),
                 ],
               ),
             ),
