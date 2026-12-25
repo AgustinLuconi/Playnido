@@ -124,6 +124,12 @@ class FakeServer {
           'following': requests.contains('PUT /api/channels/eva/follow'),
           'mine': false,
         }),
+        '/api/auth/me' => _json({
+          'id': 'u1',
+          'email': 'ana@test.com',
+          'name': 'Ana',
+          'handle': 'ana',
+        }),
         '/api/playlists' => _json(playlists),
         '/api/history' => _json(<Object>[]),
         _ => http.Response('', 404),

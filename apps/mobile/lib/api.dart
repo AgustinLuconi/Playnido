@@ -74,6 +74,9 @@ class Api {
     );
   }
 
+  Future<User> me() async =>
+      User.fromJson(await _request('GET', '/auth/me') as Map<String, dynamic>);
+
   Future<void> logout() => _request('POST', '/auth/logout');
 
   /// Lo propio y lo de otras personas que está en favoritos, listas o historial.

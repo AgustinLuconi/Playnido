@@ -25,6 +25,13 @@ void main() {
     }
   }
 
+  /// Espera a que pase algo que depende del disco, que a veces tarda más.
+  Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
+    for (var i = 0; i < 40 && !ready(); i++) {
+      await advance(tester);
+    }
+  }
+
   /// Abre la biblioteca.
   Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
@@ -40,6 +47,7 @@ void main() {
   }
 
   Future<void> tapAndWait(WidgetTester tester, Finder finder) async {
+    await waitFor(tester, () => finder.evaluate().isNotEmpty);
     await tester.tap(finder);
     await advance(tester);
   }
@@ -87,9 +95,11 @@ void main() {
     await open(tester);
     await tapAndWait(tester, find.text('Videos'));
     await tapAndWait(tester, find.text('Tema v'));
+    await waitFor(tester, () => find.byTooltip('Calidad').evaluate().isNotEmpty);
     expect(find.byTooltip('Calidad'), findsOneWidget);
     await tapAndWait(tester, find.byTooltip('Solo audio'));
     expect(find.byTooltip('Ver el video'), findsOneWidget);
+    await waitFor(tester, () => phone.engine.loaded.length > 1);
     expect(phone.engine.loaded.last.$1.path, endsWith('audio.m3u8'));
   });
 
@@ -97,8 +107,9 @@ void main() {
     await open(tester);
     await tapAndWait(tester, find.byTooltip('Más opciones para Tema a'));
     await tapAndWait(tester, find.text('Descargar'));
+    await waitFor(tester, () => phone.transfer.started.containsKey('a/tema'));
     phone.transfer.done('a', 'tema');
-    await advance(tester);
+    await waitFor(tester, () => phone.account.downloads.state('a') == DownloadState.ready);
     expect(phone.account.downloads.state('a'), DownloadState.ready);
 
     await tapAndWait(tester, find.text('Listas'));
@@ -111,6 +122,8 @@ void main() {
     await open(tester);
     await tapAndWait(tester, find.byTooltip('Tu cuenta'));
     expect(find.text('ana@test.com'), findsOneWidget);
+    // El canal se creó en la web después de entrar en el teléfono.
+    expect(phone.account.user.value.handle, 'ana');
     await tapAndWait(tester, find.text('Cerrar sesión'));
     expect(find.text('¿Cerrar sesión?'), findsOneWidget);
   });

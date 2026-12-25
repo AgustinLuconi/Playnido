@@ -68,7 +68,7 @@ class _HomePageState extends State<HomePage> {
     body: SafeArea(
       bottom: false,
       child: ListenableBuilder(
-        listenable: Listenable.merge([account.library, _query]),
+        listenable: Listenable.merge([account.library, account.user, _query]),
         builder: (context, _) => RefreshIndicator(
           onRefresh: () async {
             setState(() => _reloads++);
@@ -126,12 +126,12 @@ class _HomePageState extends State<HomePage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: _AccountEgg(user: account.session.user, size: 52),
+            leading: _AccountEgg(user: account.user.value, size: 52),
             title: Text(
-              account.session.user.name,
+              account.user.value.name,
               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
             ),
-            subtitle: Text(account.session.user.email),
+            subtitle: Text(account.user.value.email),
           ),
           const SizedBox(height: 8),
           ListTile(
@@ -168,7 +168,7 @@ class _HomePageState extends State<HomePage> {
               IconButton(
                 tooltip: 'Tu cuenta',
                 padding: EdgeInsets.zero,
-                icon: _AccountEgg(user: account.session.user, size: 40),
+                icon: _AccountEgg(user: account.user.value, size: 40),
                 onPressed: _showAccount,
               ),
             ],

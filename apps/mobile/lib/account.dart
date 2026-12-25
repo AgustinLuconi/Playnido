@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
@@ -92,6 +93,10 @@ class Account {
   static String _folderOf(Session session) => 'cuentas/${session.user.id}';
 
   final Session session;
+
+  /// Quién entró, al día con lo que haya cambiado en la web.
+  late final user = ValueNotifier(session.user);
+  bool _closed = false;
   final Directory folder;
   final Api api;
   late final Library library;
@@ -103,6 +108,17 @@ class Account {
   Future<void> open() async {
     await downloads.open();
     await library.open();
+    await _refreshUser();
+  }
+
+  Future<void> _refreshUser() async {
+    if (_closed || library.offline || library.error != null) return;
+    try {
+      final fresh = await api.me();
+      if (!_closed && !fresh.sameAs(user.value)) user.value = fresh;
+    } on ApiException {
+      // Queda lo que se sabía al entrar.
+    }
   }
 
   void _cleanDownloads() {
@@ -114,6 +130,7 @@ class Account {
 
   /// Con [forget] no deja nada de esta cuenta en el teléfono.
   Future<void> close({required bool forget}) async {
+    _closed = true;
     library.removeListener(_cleanDownloads);
     await player.stop();
     if (forget) {
@@ -130,6 +147,7 @@ class Account {
     player.dispose();
     downloads.dispose();
     library.dispose();
+    user.dispose();
     api.close();
   }
 }

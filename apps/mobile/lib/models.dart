@@ -17,6 +17,9 @@ class User {
   /// El nombre de su canal, si ya lo creó.
   final String? handle;
 
+  bool sameAs(User other) =>
+      id == other.id && email == other.email && name == other.name && handle == other.handle;
+
   Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name, 'handle': handle};
 }
 

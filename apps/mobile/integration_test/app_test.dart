@@ -111,6 +111,11 @@ void main() {
     await ask('foto controles');
     await ask('cerrar avisos');
 
+    // Este tiene tapa propia.
+    await tap(find.text('Segundo tema'));
+    await ask('foto sonando con tapa');
+    await tap(find.byTooltip('Volver a la biblioteca'));
+
     // Descarga un tema y un video.
     final song = account.library.music.firstWhere((item) => item.title == 'Primer tema');
     final video = account.library.videos.single;

@@ -45,9 +45,9 @@ def enter(email: str) -> None:
     headers["Authorization"] = f"Bearer {request('POST', '/api/auth/token', login)['token']}"
 
 
-def song(folder: str, name: str, tone: int) -> None:
+def song(folder: str, name: str, tone: int, *cover: str) -> None:
     path = Path(folder, f"{name}.mp3")
-    ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180",
+    ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180", *cover,
            "-metadata", f"title={name}", "-metadata", "artist=Prueba", str(path))
     upload(path)
 
@@ -70,8 +70,10 @@ invite = parse_qs(urlsplit(request("POST", "/api/invites")["url"]).query)["invit
 
 with tempfile.TemporaryDirectory() as folder:
     # La biblioteca muestra primero lo más nuevo.
-    for name, tone in (("Segundo tema", 440), ("Primer tema", 330)):
-        song(folder, name, tone)
+    song(folder, "Segundo tema", 440, "-f", "lavfi", "-i", "mandelbrot=size=600x600",
+         "-map", "0:a", "-map", "1:v", "-frames:v", "1", "-c:v", "mjpeg",
+         "-disposition:v", "attached_pic")
+    song(folder, "Primer tema", 330)
     video = Path(folder, "Un video.mp4")
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=180",
            "-f", "lavfi", "-i", "sine=frequency=220:duration=180",
