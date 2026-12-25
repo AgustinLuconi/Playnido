@@ -176,6 +176,8 @@ class _CoverLights extends StatelessWidget {
   Widget _turning(double side, Offset from, double laps) => Transform.translate(
     offset: from,
     child: OverflowBox(
+      minWidth: 0,
+      minHeight: 0,
       maxWidth: side,
       maxHeight: side,
       child: RotationTransition(
