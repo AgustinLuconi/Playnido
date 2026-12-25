@@ -7,11 +7,14 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Color
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.util.Rational
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -24,6 +27,28 @@ class MainActivity : AudioServiceActivity() {
     private val canFloat: Boolean
         get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        drawBehindBars()
+    }
+
+    /**
+     * La app llega hasta los bordes, con las barras de Android transparentes. Se repite en cada
+     * pantalla nueva porque Flutter solo se lo dice a la primera.
+     */
+    @Suppress("DEPRECATION")
+    private fun drawBehindBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = night != Configuration.UI_MODE_NIGHT_YES
+            isAppearanceLightNavigationBars = night != Configuration.UI_MODE_NIGHT_YES
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

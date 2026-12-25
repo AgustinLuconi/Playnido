@@ -148,6 +148,9 @@ void main() {
 
     await tap(find.text('Listas'));
     await ask('foto listas');
+    await ask('modo oscuro');
+    await ask('foto listas oscuro');
+    await ask('modo claro');
 
     // El video se ve, cambia de calidad y queda flotando al ir al inicio.
     await account.downloads.remove(video.id);
