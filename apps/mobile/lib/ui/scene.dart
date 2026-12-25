@@ -212,13 +212,11 @@ class DancingCover extends StatelessWidget {
     final calm = mood.move == Move.vaiven ? 3 : 2;
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 450),
-      switchInCurve: Curves.easeOutBack,
       transitionBuilder: (child, animation) => ScaleTransition(
-        scale: animation.drive(Tween(begin: 0.9, end: 1)),
-        child: FadeTransition(
-          opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.6)),
-          child: child,
-        ),
+        scale: animation
+            .drive(CurveTween(curve: Curves.easeOutBack))
+            .drive(Tween(begin: 0.9, end: 1)),
+        child: FadeTransition(opacity: animation, child: child),
       ),
       child: WithCover(
         key: ValueKey(item.id),
