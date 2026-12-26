@@ -31,6 +31,10 @@ atender() {
     sigue) adb shell cmd media_session dispatch play ;;
     inicio) adb shell input keyevent KEYCODE_HOME ;;
     volver) adb shell monkey -p "$APP" -c android.intent.category.LAUNCHER 1 ;; # Como tocar el ícono.
+    "prender animaciones") adb shell settings put global transition_animation_scale 1; sleep 2 ;;
+    "apagar animaciones") adb shell settings put global transition_animation_scale 0; sleep 2 ;;
+    "modo oscuro") adb shell cmd uimode night yes; sleep 3 ;;
+    "modo claro") adb shell cmd uimode night no; sleep 3 ;;
     "cortar internet") adb shell cmd connectivity airplane-mode enable ;;
     "volver internet") adb shell cmd connectivity airplane-mode disable ;;
   esac

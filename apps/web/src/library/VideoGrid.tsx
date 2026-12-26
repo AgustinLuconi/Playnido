@@ -5,18 +5,19 @@ import { Link } from '../lib/Link.tsx'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
 import { startPosition } from '../player/resume.ts'
-import { Cover } from './Cover.tsx'
+import { PlayingBars, WideCover } from './Cover.tsx'
 import { FavoriteButton } from './FavoriteButton.tsx'
 import { isWaiting } from './waiting.ts'
 import { ItemMenu } from './ItemMenu.tsx'
 
-/** Tarjetas grandes: los videos propios, y todo lo que publicaron otras personas. */
+/** Los videos propios, y todo lo que publicaron otras personas. En el celular la música va en
+ * filas, para que entre más; los videos, a todo el ancho. */
 export function VideoGrid({ items, label = 'Videos' }: { items: MediaItem[]; label?: string }) {
   const [menuId, setMenuId] = useState<string | null>(null)
   const menuItem = items.find((item) => item.id === menuId)
   return (
     <>
-      <ul aria-label={label} className="mt-2 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+      <ul aria-label={label} className="mt-2 grid gap-x-5 gap-y-5 sm:grid-cols-2 sm:gap-y-8 xl:grid-cols-3 2xl:grid-cols-4">
         {items.map((item) => (
           <VideoCard key={item.id} item={item} list={items} onMenu={() => setMenuId(item.id)} />
         ))}
@@ -46,23 +47,22 @@ function VideoCard({
   }
   const watched = startPosition(item, isCurrent ? player.time : item.position_seconds)
 
+  const isRow = item.kind === 'audio'
+
   return (
-    <li>
+    <li className={isRow ? 'flex items-center gap-3 sm:block' : ''}>
       <button
         type="button"
         disabled={!isReady}
         aria-label={`Reproducir ${item.title}`}
         aria-current={isCurrent || undefined}
         onClick={onPlay}
-        className="relative block aspect-video w-full overflow-hidden rounded-xl bg-line"
+        className={`relative block overflow-hidden bg-line ${isRow ? 'size-20 shrink-0 rounded-lg sm:aspect-video sm:h-auto sm:w-full sm:rounded-xl' : 'aspect-video w-full rounded-xl'}`}
       >
-        {item.cover_url ? (
-          <Cover item={item} className="absolute inset-0 h-full w-full bg-black object-contain!" />
-        ) : (
-          <Cover item={item} className="absolute inset-0 m-auto h-3/5 opacity-50" />
-        )}
+        <WideCover item={item} />
+        {isCurrent && <PlayingBars item={item} playing={player.playing} />}
         {isReady && (
-          <span className="absolute right-2 bottom-2 rounded bg-black/80 px-1.5 text-sm text-white tabular-nums">
+          <span className={`absolute rounded bg-black/80 px-1.5 text-white tabular-nums ${isRow ? 'right-1 bottom-1 text-xs sm:right-2 sm:bottom-2 sm:text-sm' : 'right-2 bottom-2 text-sm'}`}>
             {formatTime(item.duration_seconds)}
           </span>
         )}
@@ -73,7 +73,7 @@ function VideoCard({
           />
         )}
       </button>
-      <div className="mt-2 flex items-start gap-1">
+      <div className={`flex min-w-0 gap-1 ${isRow ? 'flex-1 items-center sm:mt-2 sm:items-start' : 'mt-2 items-start'}`}>
         <div className="min-w-0 flex-1 pt-1">
           <p className={`line-clamp-2 leading-tight font-semibold ${isCurrent ? 'text-teal' : ''}`}>
             {item.title}

@@ -8,10 +8,61 @@ import 'package:playnido/lyrics.dart';
 import 'package:playnido/models.dart';
 import 'package:playnido/player/queue.dart';
 import 'package:playnido/player/resume.dart';
+import 'package:playnido/rhythm.dart';
+import 'package:playnido/ui/mood.dart';
 
 import 'fakes.dart';
 
 void main() {
+  test('el ánimo de cada tema coincide con la web', () {
+    // Los mismos valores están en `lib.test.ts`.
+    String describe(String id) {
+      final Mood(:colors, :move, :tempo) = Mood.of(id);
+      final hex = colors.map((color) => color.toARGB32().toRadixString(16).substring(2));
+      return '${hex.join(' ')} ${move.name} ${tempo.inMilliseconds}';
+    }
+
+    expect(describe('a'), '2f9c8b f08a6c f6d98a salto 1800');
+    expect(describe('tema-1'), 'a8a065 6fbcb0 c4cf6a salto 3000');
+    expect(describe('tema-2'), '9fcfc4 f4a98c f5dc8c vaiven 2200');
+  });
+
+  group('ritmo', () {
+    test('coincide con la web', () {
+      // Los mismos valores están en `lib.test.ts`.
+      const rhythm = Rhythm(beats: [0.4, 0.9, 1.5], force: [8, 5, 7]);
+      final (:beat, :sway, :hop, :waves) = rhythm.pulseAt(1.1);
+      final values = [
+        beat,
+        sway,
+        hop,
+        for (final (:size, :glow) in waves) ...[size, glow],
+      ];
+      expect(
+        values.map((value) => value.toStringAsFixed(4)).join(' '),
+        '0.1464 -0.3148 0.5453 0.1667 0.4630 0.5833 0.3704',
+      );
+      expect(rhythm.pulseAt(0).beat, 0);
+      expect(rhythm.pulseAt(9).sway, 0);
+    });
+
+    test('el reloj sigue entre un aviso y otro, sin saltos', () {
+      var elapsed = Duration.zero;
+      final clock = SmoothClock(elapsed: () => elapsed);
+      clock.report(const Duration(seconds: 10), playing: true);
+      elapsed = const Duration(milliseconds: 400);
+      expect(clock.now, closeTo(10.4, 0.001));
+      // Un aviso un poco atrasado apenas lo mueve; uno muy distinto es que adelantaron.
+      clock.report(const Duration(milliseconds: 10300), playing: true);
+      expect(clock.now, closeTo(10.38, 0.001));
+      clock.report(const Duration(seconds: 60), playing: true);
+      expect(clock.now, closeTo(60, 0.001));
+      clock.report(const Duration(seconds: 61), playing: false);
+      elapsed = const Duration(seconds: 9);
+      expect(clock.now, closeTo(61, 0.001));
+    });
+  });
+
   group('dirección del servidor', () {
     test('completa lo que falta', () {
       expect(parseServer('192.168.0.10:8080').toString(), 'http://192.168.0.10:8080');

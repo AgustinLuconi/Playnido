@@ -133,12 +133,19 @@ class MediaOut(BaseModel):
     license_source_url: str | None
     allows_commercial_use: bool | None
     has_lyrics: bool
+    has_rhythm: bool
     removal_reason: str | None = None
     claim: ClaimNoticeOut | None = None
 
 
 class LyricsOut(BaseModel):
     text: str
+
+
+class RhythmOut(BaseModel):
+    # En qué segundo cae cada golpe, y su fuerza de 0 a 9.
+    beats: list[float]
+    force: list[int]
 
 
 class LyricsIn(BaseModel):

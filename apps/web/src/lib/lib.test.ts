@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type MediaItem } from './api.ts'
 import { eggFor } from './egg.ts'
+import { moodFor } from './mood.ts'
+import { pulseAt } from './rhythm.ts'
 import { lineAt, parseLyrics } from './lrc.ts'
 import { search } from './search.ts'
 import { formatSize, formatTime } from './format.ts'
@@ -26,6 +28,51 @@ describe('huevos', () => {
   it('usa todos los colores', () => {
     const shells = new Set(Array.from({ length: 300 }, (_, i) => eggFor(`tema-${i}`).shell))
     expect(shells.size).toBe(6)
+  })
+})
+
+describe('ánimo de cada tema', () => {
+  it('es siempre el mismo y sus colores acompañan al huevo', () => {
+    expect(moodFor('abc')).toEqual(moodFor('abc'))
+    expect(moodFor('abc').colors[0]).toBe(eggFor('abc').shell)
+  })
+  it('reparte todos los colores y movimientos', () => {
+    const moods = Array.from({ length: 400 }, (_, i) => moodFor(`tema-${i}`))
+    expect(new Set(moods.map((mood) => mood.colors.join())).size).toBe(18)
+    expect(new Set(moods.map((mood) => mood.move)).size).toBe(4)
+    expect(moods.every(({ tempo }) => tempo >= 1.8 && tempo <= 3.2)).toBe(true)
+  })
+  it('coincide con la app del teléfono', () => {
+    // Los mismos valores están en `units_test.dart`.
+    expect(['a', 'tema-1', 'tema-2'].map((id) => moodFor(id))).toEqual([
+      { colors: ['#2f9c8b', '#f08a6c', '#f6d98a'], move: 'salto', tempo: 1.8 },
+      { colors: ['#a8a065', '#6fbcb0', '#c4cf6a'], move: 'salto', tempo: 3 },
+      { colors: ['#9fcfc4', '#f4a98c', '#f5dc8c'], move: 'vaiven', tempo: 2.2 },
+    ])
+  })
+})
+
+describe('ritmo', () => {
+  const rhythm = { beats: [1, 1.5, 2, 6], force: [9, 9, 0, 9] }
+  it('antes del primer golpe y en un silencio no se mueve', () => {
+    for (const time of [0, 0.99, 5]) {
+      const { beat, sway, hop, waves } = pulseAt(rhythm, time)
+      expect(Math.abs(beat) + Math.abs(sway) + hop + (waves[0]?.glow ?? 0)).toBeCloseTo(0)
+    }
+  })
+  it('golpea justo a tiempo y va de un lado al otro', () => {
+    expect(pulseAt(rhythm, 1)).toMatchObject({ beat: 1, sway: 1 })
+    expect(pulseAt(rhythm, 1.25).hop).toBeCloseTo(1)
+    expect(pulseAt(rhythm, 1.4999).sway).toBeCloseTo(-1)
+    expect(pulseAt(rhythm, 1.5)).toMatchObject({ beat: 1, sway: -1 })
+  })
+  it('coincide con la app del teléfono', () => {
+    // Los mismos valores están en `units_test.dart`.
+    const { beat, sway, hop, waves } = pulseAt({ beats: [0.4, 0.9, 1.5], force: [8, 5, 7] }, 1.1)
+    const values = [beat, sway, hop, ...waves.flatMap(({ size, glow }) => [size, glow])]
+    expect(values.map((value) => value.toFixed(4)).join(' ')).toBe(
+      '0.1464 -0.3148 0.5453 0.1667 0.4630 0.5833 0.3704',
+    )
   })
 })
 

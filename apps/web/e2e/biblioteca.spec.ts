@@ -23,6 +23,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Contraseña').fill(password)
   await page.getByRole('button', { name: 'Entrar' }).click()
+  await page.getByRole('button', { name: 'Tu cuenta' }).click()
   await page.getByRole('button', { name: 'Invitar' }).click()
   const link = page.getByLabel('Enlace de invitación')
   await expect(link).toHaveValue(/invitacion=/)
@@ -86,6 +87,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await expect(page.getByRole('link', { name: 'Música' })).toBeVisible()
   await expect(page.getByText('Cueca larga')).toHaveCount(0)
 
+  await guest.getByRole('button', { name: 'Tu cuenta' }).click()
   await guest.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(guest.getByRole('heading', { name: 'Entrá a tu cuenta' })).toBeVisible()
   await context.close()

@@ -3,7 +3,7 @@ import { useState } from 'react'
 import type { MediaItem, Playlist } from '../lib/api.ts'
 import { formatTime } from '../lib/format.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
-import { Cover } from './Cover.tsx'
+import { Cover, PlayingBars } from './Cover.tsx'
 import { FavoriteButton } from './FavoriteButton.tsx'
 import { ItemMenu } from './ItemMenu.tsx'
 
@@ -36,19 +36,24 @@ function Track({ item, list, onMenu }: { item: MediaItem; list: MediaItem[]; onM
   const isCurrent = player.current?.id === item.id
   const isReady = item.status === 'ready'
   const by = item.mine ? null : item.channel?.name
-  const detail = [...new Set([item.artist, item.album, by])].filter(Boolean).join(', ')
+  const detail = [...new Set([item.artist, by])].filter(Boolean).join(', ')
 
   return (
-    <li className="flex items-center border-b border-line">
+    <li
+      className={`-mx-2 flex items-center rounded-xl px-2 transition-colors ${isCurrent ? 'bg-lift' : 'hover:bg-line/50'}`}
+    >
       <button
         type="button"
         disabled={!isReady}
         aria-label={`${isCurrent && player.playing ? 'Pausar' : 'Reproducir'} ${item.title}`}
         aria-current={isCurrent || undefined}
         onClick={() => (isCurrent ? player.toggle() : player.play(list, item))}
-        className="flex min-h-16 min-w-0 flex-1 items-center gap-4 rounded-lg py-2 pl-1 text-left disabled:cursor-default"
+        className="flex min-h-16 min-w-0 flex-1 items-center gap-3 rounded-lg py-2 text-left disabled:cursor-default"
       >
-        <Cover item={item} className={`size-12 shrink-0 ${isReady ? '' : 'opacity-50'}`} />
+        <span className={`relative size-12 shrink-0 rounded-md ${isReady ? '' : 'opacity-50'}`}>
+          <Cover item={item} className="size-12" />
+          {isCurrent && <PlayingBars item={item} playing={player.playing} />}
+        </span>
         <span className="min-w-0 flex-1">
           <span
             className={`block truncate font-semibold ${isCurrent ? 'text-teal underline decoration-yolk decoration-3 underline-offset-4' : ''}`}
@@ -64,8 +69,21 @@ function Track({ item, list, onMenu }: { item: MediaItem; list: MediaItem[]; onM
           {item.status === 'removed' && (
             <span className="block text-sm text-alert">Dado de baja</span>
           )}
-          {isReady && detail && <span className="block truncate text-sm text-soft">{detail}</span>}
+          {isReady && (detail || item.album) && (
+            <span className="block truncate text-sm text-soft">
+              {detail}
+              {item.album && (
+                <span className={detail ? 'lg:hidden' : ''}>
+                  {detail && ', '}
+                  {item.album}
+                </span>
+              )}
+            </span>
+          )}
         </span>
+        {isReady && detail && item.album && (
+          <span className="hidden w-1/3 truncate text-sm text-soft lg:block">{item.album}</span>
+        )}
         {isReady && (
           <span className="mr-1 text-sm text-soft tabular-nums">
             {formatTime(item.duration_seconds)}

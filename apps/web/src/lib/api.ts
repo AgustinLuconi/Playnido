@@ -1,3 +1,4 @@
+import type { Rhythm } from './rhythm.ts'
 export interface User {
   id: string
   email: string
@@ -48,6 +49,7 @@ export interface MediaItem {
   license_author: string | null
   license_source_url: string | null
   has_lyrics: boolean
+  has_rhythm: boolean
   /** Por qué se dio de baja, si se dio de baja. */
   removal_reason: string | null
   claim: { id: string; work: string; can_answer: boolean } | null
@@ -248,6 +250,7 @@ export const api = {
   }) => request<Page>('GET', `/explore${query(filter)}`),
   recommendations: () => request<MediaItem[]>('GET', '/recommendations'),
   related: (id: string) => request<MediaItem[]>('GET', `/media/${id}/related`),
+  rhythm: (id: string) => request<Rhythm>('GET', `/media/${id}/rhythm`),
   lyrics: (id: string) => request<{ text: string }>('GET', `/media/${id}/lyrics`),
   setLyrics: (id: string, text: string) => request<void>('PUT', `/media/${id}/lyrics`, { text }),
   report: (id: string, reason: ReportReason, details: string) =>

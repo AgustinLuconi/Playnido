@@ -1,16 +1,26 @@
 enum MediaKind { audio, video }
 
 class User {
-  const User({required this.id, required this.email, required this.name});
+  const User({required this.id, required this.email, required this.name, this.handle});
 
-  factory User.fromJson(Map<String, dynamic> json) =>
-      User(id: json['id'] as String, email: json['email'] as String, name: json['name'] as String);
+  factory User.fromJson(Map<String, dynamic> json) => User(
+    id: json['id'] as String,
+    email: json['email'] as String,
+    name: json['name'] as String,
+    handle: json['handle'] as String?,
+  );
 
   final String id;
   final String email;
   final String name;
 
-  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name};
+  /// El nombre de su canal, si ya lo creó.
+  final String? handle;
+
+  bool sameAs(User other) =>
+      id == other.id && email == other.email && name == other.name && handle == other.handle;
+
+  Map<String, dynamic> toJson() => {'id': id, 'email': email, 'name': name, 'handle': handle};
 }
 
 /// El canal de quien publicó algo.
@@ -64,6 +74,7 @@ class Media {
     this.licenseAuthor,
     this.licenseUrl,
     this.hasLyrics = false,
+    this.hasRhythm = false,
   });
 
   factory Media.fromJson(Map<String, dynamic> json) => Media(
@@ -87,6 +98,7 @@ class Media {
     licenseAuthor: json['license_author'] as String?,
     licenseUrl: json['license_source_url'] as String?,
     hasLyrics: json['has_lyrics'] as bool? ?? false,
+    hasRhythm: json['has_rhythm'] as bool? ?? false,
   );
 
   final String id;
@@ -111,6 +123,7 @@ class Media {
   /// La página de donde salió, si es de licencia libre.
   final String? licenseUrl;
   final bool hasLyrics;
+  final bool hasRhythm;
 
   bool get isVideo => kind == MediaKind.video;
   bool get isReady => status == 'ready';
@@ -138,6 +151,7 @@ class Media {
     licenseAuthor: licenseAuthor,
     licenseUrl: licenseUrl,
     hasLyrics: hasLyrics,
+    hasRhythm: hasRhythm,
   );
 
   Map<String, dynamic> toJson() => {
@@ -159,6 +173,7 @@ class Media {
     'license_author': licenseAuthor,
     'license_source_url': licenseUrl,
     'has_lyrics': hasLyrics,
+    'has_rhythm': hasRhythm,
   };
 }
 

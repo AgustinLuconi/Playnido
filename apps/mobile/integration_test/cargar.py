@@ -45,9 +45,11 @@ def enter(email: str) -> None:
     headers["Authorization"] = f"Bearer {request('POST', '/api/auth/token', login)['token']}"
 
 
-def song(folder: str, name: str, tone: int) -> None:
+def song(folder: str, name: str, tone: int, *cover: str) -> None:
     path = Path(folder, f"{name}.mp3")
-    ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180",
+    # Un golpe cada medio segundo, para que tenga ritmo.
+    sound = f"aevalsrc='sin(2*PI*{tone}*t)*exp(-6*mod(t,0.5))':d=180"
+    ffmpeg("-f", "lavfi", "-i", sound, *cover,
            "-metadata", f"title={name}", "-metadata", "artist=Prueba", str(path))
     upload(path)
 
@@ -57,6 +59,9 @@ def wait_until_ready() -> list[dict[str, str]]:
         items = request("GET", "/api/media")["items"]
         states = {item["title"]: item["status"] for item in items}
         if set(states.values()) == {"ready"}:
+            songs = [item for item in items if item["kind"] == "audio"]
+            if not all(item["has_rhythm"] for item in songs):
+                raise SystemExit("No se encontró el ritmo de los temas.")
             print("Listo:", ", ".join(states))
             return items
         if "failed" in states.values():
@@ -70,8 +75,11 @@ invite = parse_qs(urlsplit(request("POST", "/api/invites")["url"]).query)["invit
 
 with tempfile.TemporaryDirectory() as folder:
     # La biblioteca muestra primero lo más nuevo.
-    for name, tone in (("Segundo tema", 440), ("Primer tema", 330)):
-        song(folder, name, tone)
+    picture = Path(folder, "tapa.jpg")
+    ffmpeg("-f", "lavfi", "-i", "mandelbrot=size=600x600", "-frames:v", "1", str(picture))
+    song(folder, "Segundo tema", 440, "-i", str(picture), "-map", "0:a", "-map", "1:v",
+         "-c:v", "copy", "-disposition:v", "attached_pic")
+    song(folder, "Primer tema", 330)
     video = Path(folder, "Un video.mp4")
     ffmpeg("-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=180",
            "-f", "lavfi", "-i", "sine=frequency=220:duration=180",

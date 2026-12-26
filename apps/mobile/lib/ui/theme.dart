@@ -125,6 +125,25 @@ ThemeData buildTheme(Brightness brightness) {
       fillColor: p.lift,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
     ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 64,
+      elevation: 0,
+      backgroundColor: p.lift,
+      indicatorColor: Colors.transparent,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) =>
+            IconThemeData(size: 25, color: states.contains(WidgetState.selected) ? p.teal : p.soft),
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) {
+        final selected = states.contains(WidgetState.selected);
+        return TextStyle(
+          fontFamily: 'Gabarito',
+          fontSize: 13,
+          fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+          color: selected ? p.ink : p.soft,
+        );
+      }),
+    ),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }

@@ -30,9 +30,9 @@ export function Dialog({
         event.preventDefault()
         onClose()
       }}
-      className="m-auto w-[min(100%-2rem,26rem)] max-h-[85dvh] overflow-y-auto rounded-2xl bg-lift p-6 text-ink"
+      className="sheet m-auto max-h-[85dvh] w-full max-w-none overflow-y-auto rounded-t-3xl bg-lift p-6 pb-[calc(1.5rem+var(--safe))] text-ink max-sm:mb-0 sm:w-[26rem] sm:rounded-2xl"
     >
-      <h2 className="text-xl font-semibold">{title}</h2>
+      <h2 className="text-xl font-semibold wrap-anywhere">{title}</h2>
       {children}
     </dialog>
   )

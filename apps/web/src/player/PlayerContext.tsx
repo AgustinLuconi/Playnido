@@ -33,6 +33,8 @@ interface Player {
   playing: boolean
   loading: boolean
   time: number
+  /** El momento exacto, para dibujar: `time` cambia pocas veces por segundo. */
+  now: () => number
   duration: number
   volume: number
   error: string | null
@@ -314,6 +316,8 @@ export function PlayerProvider({
     } else void load(current, time, audioOnly)
   }, [current, load, time, audioOnly, error])
 
+  const now = useCallback(() => mediaRef.current?.currentTime ?? 0, [])
+
   const seek = useCallback((seconds: number) => {
     const media = mediaRef.current
     if (!media) return
@@ -454,6 +458,7 @@ export function PlayerProvider({
     playing,
     loading,
     time,
+    now,
     duration: duration || current?.duration_seconds || 0,
     volume,
     error,

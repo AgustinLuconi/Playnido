@@ -32,6 +32,7 @@ const item = (
   license_author: null,
   license_source_url: null,
   has_lyrics: false,
+  has_rhythm: false,
   removal_reason: null,
   claim: null,
 })
@@ -233,6 +234,7 @@ it('reproduce lo publicado por otras personas sin tenerlo en la biblioteca', asy
   )
   await act(async () => fireEvent.click(screen.getByText('ajeno')))
   expect(playUrl).toHaveBeenCalledWith('ajeno')
+  fireEvent.click(screen.getByRole('button', { name: 'Agrandar reproductor' }))
   expect(screen.getByRole('link', { name: 'Tema ajeno' })).toHaveAttribute('href', '/ver/ajeno')
   // Sin cuenta no se guarda el historial.
   await act(async () => fireEvent.ended(audio()))

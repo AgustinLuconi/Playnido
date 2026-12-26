@@ -113,3 +113,11 @@ export function neighbor(queue: Queue, step: 1 | -1, repeat: Repeat): number | n
   if (repeat !== 'all') return null
   return step === 1 ? 0 : entries.length - 1
 }
+
+/** El botón de repetir pasa por los tres modos. */
+export const NEXT_MODE: Record<Repeat, Repeat> = { off: 'all', all: 'one', one: 'off' }
+export const REPEAT_LABEL: Record<Repeat, string> = {
+  off: 'Sin repetir',
+  all: 'Repetir todo',
+  one: 'Repetir este',
+}

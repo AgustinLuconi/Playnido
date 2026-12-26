@@ -17,13 +17,18 @@ export interface Egg {
   specks: { x: number; y: number; r: number }[]
 }
 
-export function eggFor(id: string): Egg {
+/** Números que parecen al azar y son siempre los mismos para cada id. */
+export function randomFor(id: string): () => number {
   let state = 2166136261
   for (const char of id) state = Math.imul(state ^ char.charCodeAt(0), 16777619)
-  const random = () => {
+  return () => {
     state = Math.imul(state ^ (state >>> 15), 2246822519) + 0x6d2b79f5
     return ((state ^ (state >>> 13)) >>> 0) / 4294967296
   }
+}
+
+export function eggFor(id: string): Egg {
+  const random = randomFor(id)
   const [shell, speck] = EGGS[Math.floor(random() * EGGS.length)] ?? EGGS[0]
   return {
     shell,

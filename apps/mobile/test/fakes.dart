@@ -70,6 +70,10 @@ class FakeServer {
   List<Map<String, Object?>> public = [];
   List<Map<String, Object?>> related = [];
   String lyrics = '[00:01.00]Uno\n[00:20.00]Dos';
+  Map<String, Object?> rhythm = {
+    'beats': [0.5, 1, 1.5],
+    'force': [9, 5, 9],
+  };
   List<Map<String, Object?>> playlists = [];
   bool online = true;
   int? failWith;
@@ -104,6 +108,7 @@ class FakeServer {
         '/api/media' => _json({'items': items, 'saved': saved}),
         '/api/recommendations' => _json(public.reversed.toList()),
         _ when path.endsWith('/related') => _json(related),
+        _ when path.endsWith('/rhythm') => _json(rhythm),
         _ when path.endsWith('/lyrics') => _json({'text': lyrics}),
         '/api/explore' || '/api/channels/eva/media' => _json({
           // De a una, para probar que siga pidiendo.
@@ -123,6 +128,12 @@ class FakeServer {
           'followers': 3,
           'following': requests.contains('PUT /api/channels/eva/follow'),
           'mine': false,
+        }),
+        '/api/auth/me' => _json({
+          'id': 'u1',
+          'email': 'ana@test.com',
+          'name': 'Ana',
+          'handle': 'ana',
         }),
         '/api/playlists' => _json(playlists),
         '/api/history' => _json(<Object>[]),

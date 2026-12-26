@@ -58,8 +58,9 @@ export function ExplorePage({ user }: { user: User | null }) {
   })
 
   return (
-    <div className="mt-6">
-      <label className="relative block max-w-md">
+    <div>
+      <h1 className="page-title">Explorar</h1>
+      <label className="relative mt-4 block max-w-md">
         <span className="sr-only">Buscar en Explorar</span>
         <Search
           className="absolute top-1/2 left-4 size-5 -translate-y-1/2 text-soft"
@@ -70,10 +71,10 @@ export function ExplorePage({ user }: { user: User | null }) {
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder="Buscar título, artista o canal"
-          className="min-h-12 w-full rounded-full bg-lift pr-4 pl-12 placeholder:text-soft"
+          className="search"
         />
       </label>
-      <div role="group" aria-label="Mostrar" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4">
+      <div role="group" aria-label="Mostrar" className="-mx-4 mt-4 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]">
         {FILTERS.filter(({ value }) => user || (value !== 'following' && value !== 'you')).map(({ value, label }) => (
           <button
             key={value}

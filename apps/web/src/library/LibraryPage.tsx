@@ -1,9 +1,9 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { Search, Upload as UploadIcon, X } from 'lucide-react'
+import { Play, Search, Shuffle, Upload as UploadIcon, X } from 'lucide-react'
 import { useState } from 'react'
 import type { Library, MediaItem } from '../lib/api.ts'
-import { formatSize } from '../lib/format.ts'
 import { search } from '../lib/search.ts'
+import { usePlayer } from '../player/PlayerContext.tsx'
 import { ListPage, ListsPage } from './ListsPage.tsx'
 import { TrackList } from './TrackList.tsx'
 import type { Upload } from './useUploads.ts'
@@ -23,6 +23,7 @@ export function LibraryPage({
   onDismiss: (id: number) => void
   onPick: () => void
 }) {
+  const player = usePlayer()
   // La búsqueda se olvida al cambiar de sección.
   const [{ query, at }, setSearch] = useState({ query: '', at: path })
   const searching = at === path && query.trim() !== ''
@@ -34,6 +35,7 @@ export function LibraryPage({
   // En las listas también está lo que publicaron otras personas.
   const known = [...items, ...(library.data?.saved ?? [])]
   const shown = items.filter((item) => item.kind === kind)
+  const ready = shown.filter((item) => item.status === 'ready').length
   const empty =
     library.isSuccess && !searching && !inLists && shown.length === 0 && uploads.length === 0
 
@@ -46,16 +48,13 @@ export function LibraryPage({
 
   return (
     <>
-      <h1 className="sr-only">Tu biblioteca</h1>
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-4">
-        {library.data && (
-          <p className="text-soft">
-            Usás {formatSize(library.data.used_bytes)} de {formatSize(library.data.quota_bytes)}
-          </p>
-        )}
-        {!empty && !inLists && pickButton}
-      </div>
-      {known.length > 0 && (
+      {!listId && (
+        <div className="flex min-h-11 items-center justify-between gap-4">
+          <h1 className="page-title">{inLists ? 'Listas' : kind === 'video' ? 'Videos' : 'Música'}</h1>
+          {!empty && !inLists && pickButton}
+        </div>
+      )}
+      {known.length > 0 && !listId && (
         <label className="relative mt-4 block max-w-md">
           <span className="sr-only">Buscar en tu biblioteca</span>
           <Search
@@ -67,7 +66,7 @@ export function LibraryPage({
             value={at === path ? query : ''}
             onChange={(event) => setSearch({ query: event.target.value, at: path })}
             placeholder="Buscar título, artista o álbum"
-            className="min-h-12 w-full rounded-full bg-lift pr-4 pl-12 placeholder:text-soft"
+            className="search"
           />
         </label>
       )}
@@ -112,7 +111,28 @@ export function LibraryPage({
       ) : inLists ? (
         <ListsPage items={known} />
       ) : (
-        <div className="mt-8">
+        <div className="mt-5">
+          {kind === 'audio' && ready > 1 && (
+            <div className="mb-2 flex items-center gap-1">
+              <p className="mr-auto text-soft">{shown.length} temas</p>
+              <button
+                type="button"
+                className="btn-quiet px-3"
+                onClick={() => player.play(shown, undefined, true)}
+              >
+                <Shuffle className="size-5 text-teal" aria-hidden="true" />
+                Mezclar
+              </button>
+              <button
+                type="button"
+                className="btn-quiet -mr-3 px-3"
+                onClick={() => player.play(shown)}
+              >
+                <Play className="size-5 fill-current text-teal" aria-hidden="true" />
+                Reproducir todo
+              </button>
+            </div>
+          )}
           {kind === 'video' ? (
             <VideoGrid items={shown} />
           ) : (

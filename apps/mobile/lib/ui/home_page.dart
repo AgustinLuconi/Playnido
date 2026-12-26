@@ -7,13 +7,25 @@ import '../brand.dart';
 import '../library.dart';
 import '../models.dart';
 import 'actions.dart';
+import 'cover.dart';
 import 'explore.dart';
 import 'lists_page.dart';
 import 'media_list.dart';
 import 'player_bar.dart';
 import 'theme.dart';
 
-enum _Tab { music, videos, lists, explore }
+enum _Tab {
+  music('Música', Icons.music_note_outlined, Icons.music_note),
+  videos('Videos', Icons.movie_outlined, Icons.movie),
+  lists('Listas', Icons.queue_music_outlined, Icons.queue_music),
+  explore('Explorar', Icons.explore_outlined, Icons.explore);
+
+  const _Tab(this.label, this.icon, this.selectedIcon);
+
+  final String label;
+  final IconData icon;
+  final IconData selectedIcon;
+}
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, required this.account, required this.onLogout});
@@ -52,11 +64,11 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    bottomNavigationBar: PlayerBar(account: account),
+    bottomNavigationBar: _bottom(context),
     body: SafeArea(
       bottom: false,
       child: ListenableBuilder(
-        listenable: Listenable.merge([account.library, _query]),
+        listenable: Listenable.merge([account.library, account.user, _query]),
         builder: (context, _) => RefreshIndicator(
           onRefresh: () async {
             setState(() => _reloads++);
@@ -75,30 +87,106 @@ class _HomePageState extends State<HomePage> {
     ),
   );
 
-  // Al buscar en la biblioteca aparece todo junto, sin importar la sección.
-  bool _isActive(_Tab tab) => _tab == tab && (_query.text.isEmpty || tab == _Tab.explore);
+  /// Lo que suena y, debajo, las secciones al alcance del pulgar.
+  Widget _bottom(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      PlayerBar(account: account, atBottom: false),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.palette.lift,
+          border: Border(top: BorderSide(color: context.palette.line)),
+        ),
+        child: NavigationBar(
+          selectedIndex: _tab.index,
+          onDestinationSelected: (index) {
+            _query.clear();
+            FocusScope.of(context).unfocus();
+            setState(() => _tab = _Tab.values[index]);
+          },
+          destinations: [
+            for (final tab in _Tab.values)
+              NavigationDestination(
+                icon: Icon(tab.icon),
+                selectedIcon: Icon(tab.selectedIcon),
+                label: tab.label,
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  void _showAccount() => unawaited(
+    showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheet) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            leading: _AccountEgg(user: account.user.value, size: 52),
+            title: Text(
+              account.user.value.name,
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(account.user.value.email),
+          ),
+          const SizedBox(height: 8),
+          ListTile(
+            leading: const Icon(Icons.logout),
+            title: const Text('Cerrar sesión'),
+            onTap: () {
+              Navigator.pop(sheet);
+              unawaited(_logout());
+            },
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    ),
+  );
 
   Widget _header(BuildContext context) {
-    final palette = context.palette;
     final library = account.library;
+    // Al buscar en la biblioteca aparece todo junto, sin importar la sección.
+    final everything = _query.text.isNotEmpty && _tab != _Tab.explore;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const SizedBox(height: 4),
           Row(
             children: [
+              const Logo(),
+              const SizedBox(width: 10),
               const Expanded(
                 child: Text(brand, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
               ),
               IconButton(
-                tooltip: 'Cerrar sesión',
-                icon: const Icon(Icons.logout),
-                onPressed: _logout,
+                tooltip: 'Tu cuenta',
+                padding: EdgeInsets.zero,
+                icon: _AccountEgg(user: account.user.value, size: 40),
+                onPressed: _showAccount,
               ),
             ],
           ),
           const SizedBox(height: 4),
+          Semantics(
+            header: true,
+            child: Text(
+              everything ? 'Tu biblioteca' : _tab.label,
+              style: const TextStyle(
+                fontSize: 32,
+                height: 1.15,
+                letterSpacing: -0.6,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
           TextField(
             controller: _query,
             textInputAction: TextInputAction.search,
@@ -120,44 +208,6 @@ class _HomePageState extends State<HomePage> {
                 borderSide: BorderSide.none,
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 14,
-            children: [
-              for (final (tab, label) in [
-                (_Tab.music, 'Música'),
-                (_Tab.videos, 'Videos'),
-                (_Tab.lists, 'Listas'),
-                (_Tab.explore, 'Explorar'),
-              ])
-                Semantics(
-                  button: true,
-                  selected: _isActive(tab),
-                  child: InkWell(
-                    onTap: () {
-                      _query.clear();
-                      FocusScope.of(context).unfocus();
-                      setState(() => _tab = tab);
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: 25,
-                          height: 1,
-                          letterSpacing: -0.6,
-                          fontWeight: FontWeight.w700,
-                          color: _isActive(tab)
-                              ? palette.ink
-                              : palette.soft.withValues(alpha: 0.75),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
           ),
           if (library.offline)
             _Notice(
@@ -206,10 +256,11 @@ class _HomePageState extends State<HomePage> {
       ];
     }
     return [
-      SliverToBoxAdapter(
-        child: PlayButtons(account: account, items: items),
-      ),
-      MediaSliver(account: account, items: items),
+      if (_tab == _Tab.music && items.length > 1)
+        SliverToBoxAdapter(
+          child: PlayAllRow(account: account, items: items),
+        ),
+      MediaSliver(account: account, items: items, large: _tab == _Tab.videos),
     ];
   }
 
@@ -218,6 +269,23 @@ class _HomePageState extends State<HomePage> {
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 24),
       child: Text(text, style: TextStyle(fontSize: 19, color: context.palette.soft)),
     ),
+  );
+}
+
+/// Cada persona es un huevo, el mismo que se ve en su canal.
+class _AccountEgg extends StatelessWidget {
+  const _AccountEgg({required this.user, required this.size});
+
+  final User user;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    padding: EdgeInsets.all(size * 0.1),
+    decoration: BoxDecoration(color: context.palette.line, shape: BoxShape.circle),
+    child: Egg(id: user.handle ?? user.id),
   );
 }
 

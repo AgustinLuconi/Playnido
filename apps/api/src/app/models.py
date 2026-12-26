@@ -215,6 +215,10 @@ class MediaItem(Base):
     lyrics: Mapped[str | None] = mapped_column(Text, deferred=True)
     has_lyrics: Mapped[bool] = column_property(lyrics.is_not(None))
 
+    # Los golpes de la música en JSON. None si falta buscarlos; vacío si no tiene un ritmo claro.
+    rhythm: Mapped[str | None] = mapped_column(Text, deferred=True)
+    has_rhythm: Mapped[bool] = column_property(func.coalesce(rhythm, "") != "")
+
     source_name: Mapped[str] = mapped_column(String(255))
     source_type: Mapped[str] = mapped_column(String(100))
     source_key: Mapped[str | None] = mapped_column(String(300))

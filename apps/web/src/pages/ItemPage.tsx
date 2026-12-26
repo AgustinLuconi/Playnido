@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { api, type MediaItem, type User } from '../lib/api.ts'
 import { Link } from '../lib/Link.tsx'
 import { Alert } from '../library/Alert.tsx'
-import { Cover } from '../library/Cover.tsx'
+import { WideCover } from '../library/Cover.tsx'
 import { FavoriteButton } from '../library/FavoriteButton.tsx'
 import { usePlayer } from '../player/PlayerContext.tsx'
 import { LICENSES } from '../publish/licenses.ts'
@@ -44,7 +44,7 @@ export function ItemPage({ id, user }: { id: string; user: User | null }) {
   }
 
   return (
-    <article className="mt-6 grid gap-6 md:grid-cols-[3fr_2fr] md:gap-10">
+    <article className="mt-2 grid gap-6 md:grid-cols-[3fr_2fr] md:gap-10">
       <button
         type="button"
         disabled={item.status !== 'ready'}
@@ -52,14 +52,7 @@ export function ItemPage({ id, user }: { id: string; user: User | null }) {
         onClick={onPlay}
         className={`group relative block w-full overflow-hidden rounded-xl bg-line ${item.kind === 'video' ? 'aspect-video' : 'aspect-square max-w-md'}`}
       >
-        <Cover
-          item={item}
-          className={
-            item.cover_url
-              ? 'absolute inset-0 h-full w-full bg-black object-contain!'
-              : 'absolute inset-0 m-auto h-3/5'
-          }
-        />
+        <WideCover item={item} />
         <span className="absolute right-4 bottom-4 grid size-14 place-items-center rounded-full bg-teal text-on-teal">
           {isCurrent && player.playing ? (
             <Pause className="size-7 fill-current" />

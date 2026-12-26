@@ -111,6 +111,15 @@ void main() {
     await ask('foto controles');
     await ask('cerrar avisos');
 
+    // Este tiene tapa propia.
+    await tap(find.text('Segundo tema'));
+    await ask('foto sonando con tapa');
+    await ask('prender animaciones');
+    await ask('foto en movimiento 1');
+    await ask('foto en movimiento 2');
+    await ask('apagar animaciones');
+    await tap(find.byTooltip('Volver a la biblioteca'));
+
     // Descarga un tema y un video.
     final song = account.library.music.firstWhere((item) => item.title == 'Primer tema');
     final video = account.library.videos.single;
@@ -130,6 +139,11 @@ void main() {
 
     // La letra acompaña a la música.
     await tap(find.text('Vals de Eva'));
+    await ask('foto sonando');
+    await ask('prender animaciones');
+    await ask('foto en movimiento 3');
+    await ask('foto en movimiento 4');
+    await ask('apagar animaciones');
     await tap(find.byTooltip('Letra'));
     await tap(find.text('da vueltas en el patio'));
     await until('la letra lleva a esa parte', () => position() >= 60000);
@@ -144,6 +158,12 @@ void main() {
     await untilPlaying('sigue después de salir');
     await ask('volver');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
+
+    await tap(find.text('Listas'));
+    await ask('foto listas');
+    await ask('modo oscuro');
+    await ask('foto listas oscuro');
+    await ask('modo claro');
 
     // El video se ve, cambia de calidad y queda flotando al ir al inicio.
     await account.downloads.remove(video.id);

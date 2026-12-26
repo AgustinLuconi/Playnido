@@ -28,6 +28,7 @@ test('publicar, descubrir, seguir, reclamar y moderar', async ({ page, browser }
   await page.getByLabel('Email').fill(process.env.E2E_EMAIL ?? '')
   await page.getByLabel('Contraseña').fill(process.env.E2E_PASSWORD ?? '')
   await page.getByRole('button', { name: 'Entrar' }).click()
+  await page.getByRole('button', { name: 'Tu cuenta' }).click()
   await page.getByRole('button', { name: 'Invitar' }).click()
   const link = page.getByLabel('Enlace de invitación')
   await expect(link).toHaveValue(/invitacion=/)
@@ -101,6 +102,7 @@ test('publicar, descubrir, seguir, reclamar y moderar', async ({ page, browser }
   await expect(guest.getByText('Recibimos tu reclamo')).toBeVisible()
 
   // Se da de baja: ya no se ve, y a Eva le llega el aviso y contesta.
+  await page.getByRole('button', { name: 'Tu cuenta' }).click()
   await page.getByRole('link', { name: 'Moderación' }).click()
   const claim = page
     .getByRole('region', { name: 'Reclamos de derechos' })

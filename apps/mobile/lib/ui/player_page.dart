@@ -8,10 +8,12 @@ import '../models.dart';
 import '../player/pip.dart';
 import '../player/player.dart';
 import '../player/queue.dart';
+import '../rhythm.dart';
 import 'actions.dart';
 import 'cover.dart';
 import 'lyrics_view.dart';
 import 'player_bar.dart';
+import 'scene.dart';
 import 'theme.dart';
 
 void openPlayer(BuildContext context, Account account) {
@@ -39,6 +41,25 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   Player get player => widget.account.player;
   bool _lyrics = false;
+  String? _rhythmOf;
+  Rhythm? _rhythm;
+
+  /// Cómo se siente la música ahora, o null si no hay que moverse con ella.
+  Beat? _beat(BuildContext context, Media item) {
+    if (_rhythmOf != item.id) {
+      _rhythmOf = item.id;
+      _rhythm = null;
+      unawaited(_findRhythm(item));
+    }
+    final rhythm = _rhythm;
+    if (rhythm == null || MediaQuery.disableAnimationsOf(context)) return null;
+    return () => rhythm.pulseAt(player.clock.now);
+  }
+
+  Future<void> _findRhythm(Media item) async {
+    final found = await widget.account.rhythms.get(item);
+    if (mounted && found != null && _rhythmOf == item.id) setState(() => _rhythm = found);
+  }
 
   @override
   void initState() {
@@ -76,8 +97,10 @@ class _PlayerPageState extends State<PlayerPage> {
           body: _WholeScreen(player: player),
         );
       }
-      return Scaffold(
+      final page = Scaffold(
+        backgroundColor: Colors.transparent,
         appBar: AppBar(
+          backgroundColor: Colors.transparent,
           leading: IconButton(
             tooltip: 'Volver a la biblioteca',
             icon: const Icon(Icons.keyboard_arrow_down, size: 32),
@@ -97,23 +120,22 @@ class _PlayerPageState extends State<PlayerPage> {
                   children: [
                     Expanded(child: _picture(item)),
                     _controls(context, item),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 8),
                   ],
                 ),
         ),
+      );
+      return SongScene(
+        item: item,
+        covers: widget.account.covers,
+        moving: player.playing,
+        beat: _beat(context, item),
+        child: page,
       );
     },
   );
 
   List<Widget> _tools(BuildContext context, Media item) => [
-    if (item.hasLyrics)
-      IconButton(
-        tooltip: _lyrics ? 'Cerrar la letra' : 'Letra',
-        isSelected: _lyrics,
-        icon: const Icon(Icons.lyrics_outlined),
-        selectedIcon: Icon(Icons.lyrics, color: context.palette.teal),
-        onPressed: () => setState(() => _lyrics = !_lyrics),
-      ),
     if (player.canAudioOnly)
       IconButton(
         tooltip: player.audioOnly ? 'Ver el video' : 'Solo audio',
@@ -139,11 +161,6 @@ class _PlayerPageState extends State<PlayerPage> {
         ],
       ),
     IconButton(
-      tooltip: 'Lo que sigue',
-      icon: const Icon(Icons.queue_music),
-      onPressed: () => _showQueue(context),
-    ),
-    IconButton(
       tooltip: 'Más opciones',
       icon: const Icon(Icons.more_vert),
       onPressed: () => showItemMenu(context, widget.account, item),
@@ -153,14 +170,14 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _picture(Media item) => _lyrics && item.hasLyrics
       ? LyricsView(key: ValueKey(item.id), account: widget.account, item: item)
       : player.showsVideo
-      ? ColoredBox(color: Colors.black, child: player.view())
+      ? player.view()
       : Padding(
-          padding: const EdgeInsets.all(24),
-          child: Center(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: Cover(item: item, covers: widget.account.covers, radius: 14),
-            ),
+          padding: const EdgeInsets.all(32),
+          child: DancingCover(
+            item: item,
+            covers: widget.account.covers,
+            moving: player.playing,
+            beat: _beat(context, item),
           ),
         );
 
@@ -180,23 +197,30 @@ class _PlayerPageState extends State<PlayerPage> {
                     item.title,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 25, height: 1.15, fontWeight: FontWeight.w700),
+                    style: const TextStyle(fontSize: 27, height: 1.15, fontWeight: FontWeight.w700),
                   ),
                   if (item.artist != null)
                     Text(
                       item.artist!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 17, color: context.palette.soft),
+                      style: const TextStyle(fontSize: 18),
                     ),
                 ],
               ),
             ),
             IconButton(
               tooltip: item.favorite ? 'Sacar de favoritos' : 'Agregar a favoritos',
-              icon: Icon(
-                item.favorite ? Icons.favorite : Icons.favorite_border,
-                color: item.favorite ? context.palette.yolk : null,
+              icon: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                switchInCurve: Curves.easeOutBack,
+                transitionBuilder: (child, animation) =>
+                    ScaleTransition(scale: animation, child: child),
+                child: Icon(
+                  item.favorite ? Icons.favorite : Icons.favorite_border,
+                  key: ValueKey(item.favorite),
+                  color: item.favorite ? context.palette.yolk : null,
+                ),
               ),
               onPressed: () =>
                   attempt(context, () => widget.account.library.setFavorite(item, !item.favorite)),
@@ -212,15 +236,18 @@ class _PlayerPageState extends State<PlayerPage> {
             ),
           ),
         const SizedBox(height: 8),
-        SeekBar(player: player),
+        SliderTheme(
+          data: _slider(context),
+          child: SeekBar(player: player, color: context.palette.ink),
+        ),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(
               tooltip: 'Mezclar',
               isSelected: player.queue.shuffled,
+              style: _chosen(context, player.queue.shuffled),
               icon: const Icon(Icons.shuffle),
-              selectedIcon: Icon(Icons.shuffle, color: context.palette.yolk),
               onPressed: () => player.setShuffled(!player.queue.shuffled),
             ),
             ..._mainButtons(player),
@@ -230,16 +257,59 @@ class _PlayerPageState extends State<PlayerPage> {
                 Repeat.all => 'Repetir este',
                 Repeat.one => 'No repetir',
               },
-              icon: Icon(
-                player.repeat == Repeat.one ? Icons.repeat_one : Icons.repeat,
-                color: player.repeat == Repeat.off ? null : context.palette.yolk,
-              ),
+              style: _chosen(context, player.repeat != Repeat.off),
+              icon: Icon(player.repeat == Repeat.one ? Icons.repeat_one : Icons.repeat),
               onPressed: () =>
                   player.setRepeat(Repeat.values[(player.repeat.index + 1) % Repeat.values.length]),
             ),
           ],
         ),
+        const SizedBox(height: 4),
+        Center(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            children: [
+              if (item.hasLyrics)
+                _labeled(
+                  context,
+                  tooltip: _lyrics ? 'Cerrar la letra' : 'Letra',
+                  label: 'Letra',
+                  icon: Icons.lyrics_outlined,
+                  chosen: _lyrics,
+                  onPressed: () => setState(() => _lyrics = !_lyrics),
+                ),
+              _labeled(
+                context,
+                tooltip: 'Lo que sigue',
+                label: 'Lo que sigue',
+                icon: Icons.queue_music,
+                onPressed: () => _showQueue(context),
+              ),
+            ],
+          ),
+        ),
       ],
+    ),
+  );
+
+  Widget _labeled(
+    BuildContext context, {
+    required String tooltip,
+    required String label,
+    required IconData icon,
+    required VoidCallback onPressed,
+    bool chosen = false,
+  }) => Tooltip(
+    message: tooltip,
+    child: TextButton.icon(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(0, 48),
+        foregroundColor: chosen ? context.palette.shell : context.palette.ink,
+        backgroundColor: chosen ? context.palette.ink : null,
+      ),
+      onPressed: onPressed,
+      icon: Icon(icon),
+      label: Text(label),
     ),
   );
 
@@ -254,6 +324,20 @@ class _PlayerPageState extends State<PlayerPage> {
     ),
   );
 }
+
+/// La barra de avance, con un riel que se ve sobre cualquier color.
+SliderThemeData _slider(BuildContext context) {
+  final theme = SliderTheme.of(context);
+  return theme.copyWith(inactiveTrackColor: context.palette.ink.withValues(alpha: 0.22));
+}
+
+/// Marca lo que está prendido de forma que se vea sobre cualquier color.
+ButtonStyle? _chosen(BuildContext context, bool chosen) => chosen
+    ? IconButton.styleFrom(
+        backgroundColor: context.palette.ink,
+        foregroundColor: context.palette.shell,
+      )
+    : null;
 
 List<Widget> _mainButtons(Player player, {Color? color}) => [
   IconButton(

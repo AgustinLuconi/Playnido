@@ -13,6 +13,33 @@
   --c-on-teal: light-dark(#ffffff, #0f1e1c);
   --c-yolk: light-dark(#e09a12, #f4bd45);
   --c-alert: light-dark(#a3283c, #ff9dab);
+  /* Lo que ocupan abajo las secciones y el reproductor. Son cero cuando no están. */
+  --nav-h: 0px;
+  --bar-h: 0px;
+  --safe: env(safe-area-inset-bottom, 0px);
+}
+:root:has([data-nav]) {
+  --nav-h: 3.75rem;
+}
+:root:has([data-bar]) {
+  --bar-h: 4.5rem;
+}
+@media (width >= 48rem) {
+  :root:has([data-nav]) {
+    --nav-h: 0px;
+  }
+  :root:has([data-bar]) {
+    --bar-h: 5.75rem;
+  }
+}
+/* Con un video abierto, en el celular las secciones le dejan el lugar. */
+@media (width < 48rem) {
+  :root:has([data-stage='open']) {
+    --nav-h: 0px;
+    [data-nav] {
+      display: none;
+    }
+  }
 }
 
 @theme inline {
@@ -79,8 +106,21 @@
   .btn-icon {
     @apply inline-flex size-11 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-line disabled:opacity-40;
   }
-  .tab {
-    @apply text-2xl leading-none font-bold tracking-tight sm:text-3xl md:text-5xl;
+  .page-title {
+    @apply text-3xl leading-tight font-bold tracking-tight md:text-4xl;
+  }
+  .search {
+    @apply min-h-12 w-full rounded-full bg-lift pr-4 pl-12 placeholder:text-soft;
+  }
+  .nav-item {
+    @apply flex flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-soft transition-colors hover:text-ink aria-[current]:font-semibold aria-[current]:text-ink md:min-h-11 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base md:hover:bg-line/60 md:aria-[current]:bg-line;
+  }
+  /* El color de cada huevo, suave, detrás de él. */
+  .egg-tint {
+    background: color-mix(in oklab, var(--egg) var(--tint, 38%), var(--c-lift));
+  }
+  .on-tint {
+    --c-line: color-mix(in oklab, var(--c-ink) 22%, transparent);
   }
   .field {
     @apply mt-1 block min-h-12 w-full rounded-lg border border-soft bg-lift px-3 text-ink;
@@ -113,5 +153,305 @@
     border: 0;
     border-radius: 50%;
     background: var(--c-ink);
+  }
+  /* En el celular, la posición es el borde de arriba del reproductor. */
+  @media (width < 48rem) {
+    .range-edge {
+      height: 20px;
+    }
+    .range-edge::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 0;
+    }
+    .range-edge::-moz-range-track {
+      height: 4px;
+      border-radius: 0;
+    }
+    .range-edge::-webkit-slider-thumb {
+      width: 12px;
+      height: 12px;
+      margin-top: -4px;
+    }
+    .range-edge::-moz-range-thumb {
+      width: 12px;
+      height: 12px;
+    }
+  }
+}
+
+/* La escena de lo que suena. Los colores, el movimiento y la velocidad salen de `mood.ts`. */
+.scene {
+  --strength: 60%;
+  background: color-mix(in oklab, var(--egg) var(--strength), var(--c-lift));
+}
+@media (prefers-color-scheme: dark) {
+  .scene {
+    --strength: 42%;
+  }
+}
+.scene-light {
+  --light: var(--light-1);
+  position: absolute;
+  width: 130vmax;
+  height: 130vmax;
+  border-radius: 50%;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in oklab, var(--light) var(--strength), var(--c-lift)),
+    transparent
+  );
+}
+.scene-light-1 {
+  top: -45vmax;
+  left: -60vmax;
+  --light: var(--light-2);
+  --x: 28vmax;
+  --y: 22vmax;
+}
+.scene-light-2 {
+  right: -65vmax;
+  bottom: -50vmax;
+  --light: var(--light-3);
+  --x: -30vmax;
+  --y: -20vmax;
+}
+.scene-light-3 {
+  top: 5vmax;
+  left: 10vmax;
+  scale: 0.6;
+  --x: -24vmax;
+  --y: 26vmax;
+}
+/* Las dos copias tapan todo aunque giren: así no se les ve el borde. */
+.scene-cover {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 190vmax;
+  height: 190vmax;
+  max-width: none;
+  translate: -50% -50%;
+}
+.scene-cover-back {
+  width: 145vmax;
+  height: 145vmax;
+  opacity: 0.5;
+}
+.move {
+  transform-origin: 50% 88%;
+}
+.wave {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  pointer-events: none;
+}
+.bars i {
+  width: 4px;
+  height: 100%;
+  border-radius: 2px;
+  background: #fff;
+  transform: scaleY(0.35);
+  transform-origin: bottom;
+}
+.bars i:nth-child(2) {
+  transform: scaleY(0.8);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-light {
+    animation: drift 11s ease-in-out infinite alternate;
+  }
+  .scene-light-2 {
+    animation-duration: 14s;
+  }
+  .scene-light-3 {
+    animation-duration: 9s;
+  }
+  .scene-cover {
+    animation: turn 48s linear infinite;
+  }
+  .scene-cover-back {
+    animation-duration: 31s;
+    animation-direction: reverse;
+  }
+  .move {
+    animation: var(--tempo) ease-in-out infinite;
+  }
+  .move-hamaca {
+    animation-name: hamaca;
+  }
+  .move-salto {
+    animation-name: salto;
+  }
+  .move-vaiven {
+    animation-name: vaiven;
+    animation-duration: calc(var(--tempo) * 1.5);
+  }
+  .move-latido {
+    animation-name: latido;
+  }
+  .wave {
+    animation: wave calc(var(--tempo) * 2) ease-out infinite;
+  }
+  .wave-late {
+    animation-delay: var(--tempo);
+  }
+  .bars i {
+    animation: bar calc(var(--tempo) / 3) ease-in-out infinite alternate;
+  }
+  .bars i:nth-child(2) {
+    animation-duration: calc(var(--tempo) / 4.3);
+  }
+  .bars i:nth-child(3) {
+    animation-duration: calc(var(--tempo) / 3.6);
+  }
+  /* Con ritmo, cada golpe manda: `useRhythm` anota en estas variables lo que pasa en la música. */
+  [data-rhythm] {
+    .move,
+    .wave {
+      animation: none;
+    }
+    .move-hamaca {
+      transform: rotate(calc(7deg * var(--sway) * var(--much, 1)));
+    }
+    .move-salto {
+      transform: translateY(calc(-10% * var(--hop) * var(--much, 1)))
+        scale(
+          calc(1 + 0.06 * var(--beat) * var(--much, 1)),
+          calc(1 - 0.06 * var(--beat) * var(--much, 1))
+        );
+    }
+    .move-vaiven {
+      transform: translateX(calc(9% * var(--sway) * var(--much, 1)))
+        rotate(calc(14deg * var(--sway) * var(--much, 1)));
+    }
+    .move-latido {
+      transform: scale(calc(1 + 0.1 * var(--beat) * var(--much, 1)));
+    }
+    .wave {
+      transform: scale(calc(0.96 + 0.54 * var(--wave-1)));
+      opacity: calc(0.45 * var(--glow-1));
+    }
+    .wave-late {
+      transform: scale(calc(0.96 + 0.54 * var(--wave-2)));
+      opacity: calc(0.45 * var(--glow-2));
+    }
+    .scene-light {
+      scale: calc(1 + 0.1 * var(--beat));
+    }
+    .scene-light-3 {
+      scale: calc(0.6 + 0.12 * var(--beat));
+    }
+    .scene-cover {
+      scale: calc(1 + 0.08 * var(--beat));
+    }
+  }
+  /* En pausa todo queda quieto donde estaba. */
+  [data-playing='false'] :is(.scene-light, .scene-cover, .move, .wave, i) {
+    animation-play-state: paused;
+  }
+  .arrive {
+    animation: arrive 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  }
+  .arrive-soft {
+    animation: appear 0.6s ease-out backwards;
+  }
+  .pop {
+    animation: pop 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+  }
+  .sheet[open] {
+    animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+/* `--much` achica el movimiento: una tapa cuadrada se mueve menos que un huevo. */
+@keyframes hamaca {
+  25% {
+    transform: rotate(calc(-7deg * var(--much, 1)));
+  }
+  75% {
+    transform: rotate(calc(7deg * var(--much, 1)));
+  }
+}
+@keyframes salto {
+  0%,
+  100% {
+    transform: scale(calc(1 + 0.05 * var(--much, 1)), calc(1 - 0.05 * var(--much, 1)));
+  }
+  45% {
+    transform: translateY(calc(-9% * var(--much, 1)))
+      scale(calc(1 - 0.03 * var(--much, 1)), calc(1 + 0.03 * var(--much, 1)));
+  }
+}
+@keyframes vaiven {
+  25% {
+    transform: translateX(calc(-9% * var(--much, 1))) rotate(calc(-14deg * var(--much, 1)));
+  }
+  75% {
+    transform: translateX(calc(9% * var(--much, 1))) rotate(calc(14deg * var(--much, 1)));
+  }
+}
+@keyframes latido {
+  15% {
+    transform: scale(calc(1 + 0.07 * var(--much, 1)));
+  }
+  30% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(calc(1 + 0.04 * var(--much, 1)));
+  }
+  60% {
+    transform: scale(1);
+  }
+}
+@keyframes wave {
+  0% {
+    transform: scale(0.96);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@keyframes bar {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes drift {
+  to {
+    transform: translate(var(--x), var(--y));
+  }
+}
+@keyframes turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@keyframes arrive {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pop {
+  40% {
+    transform: scale(1.45);
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(1.5rem);
+    opacity: 0;
   }
 }
