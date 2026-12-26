@@ -2,7 +2,8 @@ import { eggFor, randomFor } from './egg.ts'
 
 /**
  * El carácter de cada tema: sus colores, cómo se mueve y a qué velocidad. El mismo id da siempre lo
- * mismo, también en la app del teléfono. Sale del id y no del sonido: no sigue el ritmo.
+ * mismo, también en la app del teléfono. La velocidad se usa si el tema no tiene un ritmo claro; si
+ * lo tiene, manda la música (`rhythm.ts`).
  */
 
 // Con qué colores se junta cada cáscara, en el mismo orden que los huevos de `egg.ts`.

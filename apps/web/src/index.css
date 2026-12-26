@@ -309,6 +309,50 @@
   .bars i:nth-child(3) {
     animation-duration: calc(var(--tempo) / 3.6);
   }
+  /* Con ritmo, cada golpe manda: `useRhythm` anota en estas variables lo que pasa en la música. */
+  [data-rhythm] {
+    .move,
+    .wave {
+      animation: none;
+    }
+    .move-hamaca {
+      transform: rotate(calc(7deg * var(--sway) * var(--much, 1)));
+    }
+    .move-salto {
+      transform: translateY(calc(-10% * var(--hop) * var(--much, 1)))
+        scale(
+          calc(1 + 0.06 * var(--beat) * var(--much, 1)),
+          calc(1 - 0.06 * var(--beat) * var(--much, 1))
+        );
+    }
+    .move-vaiven {
+      transform: translateX(calc(9% * var(--sway) * var(--much, 1)))
+        rotate(calc(14deg * var(--sway) * var(--much, 1)));
+    }
+    .move-latido {
+      transform: scale(calc(1 + 0.1 * var(--beat) * var(--much, 1)));
+    }
+    .wave {
+      transform: scale(calc(0.96 + 0.54 * var(--wave-1)));
+      opacity: calc(0.45 * var(--glow-1));
+    }
+    .wave-late {
+      transform: scale(calc(0.96 + 0.54 * var(--wave-2)));
+      opacity: calc(0.45 * var(--glow-2));
+    }
+    .scene-light {
+      scale: calc(1 + 0.1 * var(--beat));
+    }
+    .scene-light-3 {
+      scale: calc(0.6 + 0.12 * var(--beat));
+    }
+    .scene-cover {
+      scale: calc(30 + 2 * var(--beat));
+    }
+    .scene-cover-back {
+      scale: calc(17 + 2 * var(--beat));
+    }
+  }
   /* En pausa todo queda quieto donde estaba. */
   [data-playing='false'] :is(.scene-light, .scene-cover, .move, .wave, i) {
     animation-play-state: paused;

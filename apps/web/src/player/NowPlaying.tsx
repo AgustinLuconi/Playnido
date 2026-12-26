@@ -9,7 +9,7 @@ import {
   SkipBack,
   SkipForward,
 } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import type { MediaItem } from '../lib/api.ts'
 import { formatTime } from '../lib/format.ts'
 import { Link } from '../lib/Link.tsx'
@@ -19,6 +19,7 @@ import { PlayButton, Seek } from './controls.tsx'
 import { LyricsPanel } from './LyricsPanel.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 import { NEXT_MODE, REPEAT_LABEL } from './queue.ts'
+import { useRhythm } from './useRhythm.ts'
 
 /** Lo que suena, a pantalla completa y con el color de su huevo o de su tapa. */
 export function NowPlaying({
@@ -35,6 +36,8 @@ export function NowPlaying({
   onClose: () => void
 }) {
   const player = usePlayer()
+  const ref = useRef<HTMLElement>(null)
+  useRhythm(ref, item)
   const lyrics = showLyrics && item.has_lyrics
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat
   useEffect(() => {
@@ -56,6 +59,7 @@ export function NowPlaying({
 
   return (
     <section
+      ref={ref}
       aria-label="Reproductor"
       className="fixed inset-0 z-20 flex flex-col overflow-hidden bg-shell on-tint"
     >

@@ -32,6 +32,7 @@ const item = (
   license_author: null,
   license_source_url: null,
   has_lyrics: false,
+  has_rhythm: false,
   removal_reason: null,
   claim: null,
 })
