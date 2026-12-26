@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:playnido/api.dart';
 import 'package:playnido/downloads.dart';
 import 'package:playnido/player/queue.dart';
+import 'package:playnido/rhythm.dart';
 
 import 'fakes.dart';
 
@@ -98,6 +99,21 @@ void main() {
         ..lyrics = 'Otra'
         ..online = false;
       expect((await phone.account.lyrics.get(item)).last.text, 'Dos');
+    });
+
+    test('el ritmo se guarda con la descarga y se pide una sola vez', () async {
+      server.items = [
+        {...song('a'), 'has_rhythm': true},
+        song('b'),
+      ];
+      await phone.account.library.refresh();
+      final library = phone.account.library;
+      await phone.account.downloads.add(library['a']!);
+      await settle();
+      server.online = false;
+      final again = Rhythms(phone.account.api, Directory('${phone.account.folder.path}/ritmos'));
+      expect((await again.get(library['a']!))!.beats, [0.5, 1, 1.5]);
+      expect(await again.get(library['b']!), isNull);
     });
 
     test('un tema queda para escuchar sin internet', () async {

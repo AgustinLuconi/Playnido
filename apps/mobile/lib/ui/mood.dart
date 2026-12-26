@@ -24,7 +24,8 @@ const _companions = [
 enum Move { hamaca, salto, vaiven, latido }
 
 /// El carácter de cada tema: sus colores, cómo se mueve y a qué velocidad. El mismo id da siempre
-/// lo mismo, también en la web. Sale del id y no del sonido: no sigue el ritmo.
+/// lo mismo, también en la web. La velocidad se usa si el tema no tiene un ritmo claro; si lo
+/// tiene, manda la música.
 class Mood {
   const Mood({required this.colors, required this.move, required this.tempo});
 

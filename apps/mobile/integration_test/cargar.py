@@ -47,7 +47,9 @@ def enter(email: str) -> None:
 
 def song(folder: str, name: str, tone: int, *cover: str) -> None:
     path = Path(folder, f"{name}.mp3")
-    ffmpeg("-f", "lavfi", "-i", f"sine=frequency={tone}:duration=180", *cover,
+    # Un golpe cada medio segundo, para que tenga ritmo.
+    sound = f"aevalsrc='sin(2*PI*{tone}*t)*exp(-6*mod(t,0.5))':d=180"
+    ffmpeg("-f", "lavfi", "-i", sound, *cover,
            "-metadata", f"title={name}", "-metadata", "artist=Prueba", str(path))
     upload(path)
 
@@ -57,6 +59,9 @@ def wait_until_ready() -> list[dict[str, str]]:
         items = request("GET", "/api/media")["items"]
         states = {item["title"]: item["status"] for item in items}
         if set(states.values()) == {"ready"}:
+            songs = [item for item in items if item["kind"] == "audio"]
+            if not all(item["has_rhythm"] for item in songs):
+                raise SystemExit("No se encontró el ritmo de los temas.")
             print("Listo:", ", ".join(states))
             return items
         if "failed" in states.values():

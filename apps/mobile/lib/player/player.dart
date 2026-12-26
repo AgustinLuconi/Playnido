@@ -6,6 +6,7 @@ import '../api.dart';
 import '../downloads.dart';
 import '../library.dart';
 import '../models.dart';
+import '../rhythm.dart';
 import 'engine.dart';
 import 'queue.dart';
 import 'resume.dart';
@@ -51,6 +52,9 @@ class Player extends ChangeNotifier {
 
   /// La posición va aparte: cambia varias veces por segundo y casi nada más la necesita.
   final position = ValueNotifier(Duration.zero);
+
+  /// La posición en cada instante, para dibujar con la música.
+  final clock = SmoothClock();
 
   PlayQueue get queue => _queue;
   Media? get current => _queue.current == null ? null : _library[_queue.current!.id];
@@ -282,6 +286,9 @@ class Player extends ChangeNotifier {
     final state = _engine.state.value;
     final before = _before;
     _before = state;
+    if (state.position != before.position || state.playing != before.playing) {
+      clock.report(state.position, playing: state.playing);
+    }
     if (_loading || current == null) return;
 
     if (state.failed && !before.failed) return _onFailed();

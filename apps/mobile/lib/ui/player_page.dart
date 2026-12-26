@@ -8,6 +8,7 @@ import '../models.dart';
 import '../player/pip.dart';
 import '../player/player.dart';
 import '../player/queue.dart';
+import '../rhythm.dart';
 import 'actions.dart';
 import 'cover.dart';
 import 'lyrics_view.dart';
@@ -40,6 +41,25 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   Player get player => widget.account.player;
   bool _lyrics = false;
+  String? _rhythmOf;
+  Rhythm? _rhythm;
+
+  /// Cómo se siente la música ahora, o null si no hay que moverse con ella.
+  Beat? _beat(BuildContext context, Media item) {
+    if (_rhythmOf != item.id) {
+      _rhythmOf = item.id;
+      _rhythm = null;
+      unawaited(_findRhythm(item));
+    }
+    final rhythm = _rhythm;
+    if (rhythm == null || MediaQuery.disableAnimationsOf(context)) return null;
+    return () => rhythm.pulseAt(player.clock.now);
+  }
+
+  Future<void> _findRhythm(Media item) async {
+    final found = await widget.account.rhythms.get(item);
+    if (mounted && found != null && _rhythmOf == item.id) setState(() => _rhythm = found);
+  }
 
   @override
   void initState() {
@@ -109,6 +129,7 @@ class _PlayerPageState extends State<PlayerPage> {
         item: item,
         covers: widget.account.covers,
         moving: player.playing,
+        beat: _beat(context, item),
         child: page,
       );
     },
@@ -152,7 +173,12 @@ class _PlayerPageState extends State<PlayerPage> {
       ? player.view()
       : Padding(
           padding: const EdgeInsets.all(32),
-          child: DancingCover(item: item, covers: widget.account.covers, moving: player.playing),
+          child: DancingCover(
+            item: item,
+            covers: widget.account.covers,
+            moving: player.playing,
+            beat: _beat(context, item),
+          ),
         );
 
   Widget _controls(BuildContext context, Media item) => Padding(

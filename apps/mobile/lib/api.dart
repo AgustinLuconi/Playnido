@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import 'models.dart';
+import 'rhythm.dart';
 
 class ApiException implements Exception {
   const ApiException(this.status, this.message);
@@ -102,6 +103,9 @@ class Api {
 
   Future<String> lyrics(String id) async =>
       (await _request('GET', '/media/$id/lyrics') as Map<String, dynamic>)['text'] as String;
+
+  Future<Rhythm> rhythm(String id) async =>
+      Rhythm.fromJson(await _request('GET', '/media/$id/rhythm') as Map<String, dynamic>);
 
   Future<Channel> channel(String handle) async => Channel.fromJson(
     await _request('GET', '/channels/${Uri.encodeComponent(handle)}') as Map<String, dynamic>,

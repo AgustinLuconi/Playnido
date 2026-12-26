@@ -14,6 +14,7 @@ import 'models.dart';
 import 'player/engine.dart';
 import 'player/player.dart';
 import 'player/source.dart';
+import 'rhythm.dart';
 
 /// Con qué cuenta y en qué servidor se entró.
 class Session {
@@ -74,10 +75,12 @@ class Account {
     library = Library(this.api, folder);
     covers = Covers(this.api, Directory('${folder.path}/tapas'));
     lyrics = Lyrics(this.api, Directory('${folder.path}/letras'));
+    rhythms = Rhythms(this.api, Directory('${folder.path}/ritmos'));
     downloads = Downloads(
       this.api,
       covers,
       lyrics,
+      rhythms,
       transfer ?? BackgroundTransfer('${_folderOf(session)}/descargas'),
       Directory('${folder.path}/descargas'),
     );
@@ -102,6 +105,7 @@ class Account {
   late final Library library;
   late final Covers covers;
   late final Lyrics lyrics;
+  late final Rhythms rhythms;
   late final Downloads downloads;
   late final Player player;
 
