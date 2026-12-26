@@ -1,4 +1,4 @@
-import { useId, useMemo, type CSSProperties } from 'react'
+import { useEffect, useId, useMemo, useRef, type CSSProperties } from 'react'
 import type { MediaItem } from '../lib/api.ts'
 import { eggFor } from '../lib/egg.ts'
 import { moodFor } from '../lib/mood.ts'
@@ -69,8 +69,8 @@ export function Scene({ item, playing }: { item: MediaItem; playing: boolean }) 
     >
       {url ? (
         <>
-          <img src={url} alt="" className="scene-cover" />
-          <img src={url} alt="" className="scene-cover scene-cover-back" />
+          <TinyCover url={url} className="scene-cover" />
+          <TinyCover url={url} className="scene-cover scene-cover-back" />
           <span className="absolute inset-0 bg-shell/60" />
         </>
       ) : (
@@ -83,6 +83,21 @@ export function Scene({ item, playing }: { item: MediaItem; playing: boolean }) 
     </span>
   )
 }
+
+/** Una copia diminuta de la tapa. Al agrandarla queda desenfocada sin gastar en un filtro. */
+function TinyCover({ url, className }: { url: string; className: string }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const image = new Image()
+    image.onload = () => ref.current?.getContext('2d')?.drawImage(image, 0, 0, TINY, TINY)
+    image.src = url
+    return () => {
+      image.onload = null
+    }
+  }, [url])
+  return <canvas ref={ref} width={TINY} height={TINY} className={className} />
+}
+const TINY = 12
 
 /** La tapa o el huevo en grande, con el movimiento de cada tema y ondas que salen de él. */
 export function DancingCover({ item, playing }: { item: MediaItem; playing: boolean }) {

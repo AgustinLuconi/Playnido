@@ -57,7 +57,7 @@ Con la app se escucha con la pantalla apagada, se maneja desde la pantalla bloqu
 
 1. La web pide permiso para subir y manda el archivo directo al almacenamiento, con un enlace firmado que vence.
 2. La API lo anota en una cola dentro de PostgreSQL.
-3. El proceso `media worker` lo convierte con FFmpeg. La música en MP3 o AAC queda con su calidad original y lo demás pasa a AAC de 256 kbps. Los videos quedan en 720p y 480p, con el sonido aparte, en HLS. Después borra el original.
+3. El proceso `media worker` lo convierte con FFmpeg. La música en MP3 o AAC queda con su calidad original y lo demás pasa a AAC de 256 kbps. Los videos quedan en 720p y 480p, con el sonido aparte, en HLS. También busca los golpes de la música, para que el reproductor se mueva con ella. Después borra el original.
 4. Al reproducir, la API revisa que puedas verlo y devuelve otro enlace firmado. En los videos el navegador elige la calidad según la conexión, y en solo audio baja nada más que el sonido.
 
 | Carpeta | Qué hay |
