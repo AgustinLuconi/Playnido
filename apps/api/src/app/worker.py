@@ -13,7 +13,7 @@ from pathlib import Path
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session, sessionmaker
 
-from app import limits
+from app import limits, rhythm
 from app.accounts import purge_expired
 from app.config import Settings
 from app.converter import (
@@ -171,6 +171,7 @@ def _convert(
         info = probe(source, settings)
         is_video = info.video_size is not None
         renditions = _make_renditions(storage, settings, item_id, source, info, report)
+        beats = rhythm.analyze(source, info.duration, settings) if info.audio_codec else ""
         cover = None
         if is_video or info.has_cover:
             at = info.duration * 0.1 if is_video else 0
@@ -192,6 +193,7 @@ def _convert(
     item.artist = item.artist or info.artist
     item.album = item.album or info.album
     item.lyrics = item.lyrics or info.lyrics
+    item.rhythm = beats
     item.duration_seconds = info.duration
     item.cover_key = cover_key
     item.renditions = renditions
@@ -254,6 +256,40 @@ def run_once(
         return True
 
 
+def find_missing_rhythm(
+    sessions: sessionmaker[Session],
+    storage: Storage,
+    settings: Settings,
+    only: MediaKind | None = None,
+) -> bool:
+    """Busca el ritmo de algo convertido antes de que existiera. Devuelve False si no quedaba."""
+    query = select(MediaItem).where(
+        MediaItem.rhythm.is_(None), MediaItem.status == MediaStatus.READY
+    )
+    if only is not None:
+        query = query.where(MediaItem.kind == only)
+    with sessions() as db:
+        item = db.scalar(query.order_by(MediaItem.created_at.desc()).limit(1))
+        if item is None:
+            return False
+        item_id, duration = item.id, item.duration_seconds or 0
+        sound = (RenditionKind.AUDIO, RenditionKind.HLS_AUDIO)
+        key = next((r.key for r in item.renditions if r.kind in sound), None)
+        db.commit()  # No dejar la conexión ocupada mientras se analiza.
+        beats = ""
+        if key and duration <= rhythm.MAX_SECONDS:
+            try:
+                with tempfile.TemporaryDirectory(prefix="media-") as folder:
+                    source = Path(folder) / "sonido"
+                    storage.download(key, source)
+                    beats = rhythm.analyze(source, duration, settings)
+            except Exception:  # Queda sin ritmo: insistir trabaría a los que siguen.
+                log.exception("No se pudo buscar el ritmo de %s", item_id)
+        db.execute(update(MediaItem).where(MediaItem.id == item_id).values(rhythm=beats))
+        db.commit()
+    return True
+
+
 def clean_up(db: Session, storage: Storage, settings: Settings) -> None:
     """Borra sesiones vencidas y subidas que quedaron a medias hace más de un día."""
     purge_expired(db, settings)
@@ -290,6 +326,8 @@ def run_until_done(
         while run_once(sessions, storage, settings, only):
             pass
         if not has_pending(sessions, only):
+            while find_missing_rhythm(sessions, storage, settings, only):
+                pass
             return
         time.sleep(poll)
 
@@ -333,9 +371,8 @@ class AudioWorker:
             self._wake.clear()
             wait: float | None = None
             try:
-                while not self._stopping and run_once(
-                    self._sessions, self._storage, self._settings, MediaKind.AUDIO
-                ):
+                context = (self._sessions, self._storage, self._settings, MediaKind.AUDIO)
+                while not self._stopping and (run_once(*context) or find_missing_rhythm(*context)):
                     pass
                 if time.monotonic() >= next_clean_up:
                     with self._sessions() as db:
@@ -365,7 +402,8 @@ def run_forever(
                 with sessions() as db:
                     clean_up(db, storage, settings)
                 next_clean_up = time.monotonic() + 3600
-            if run_once(sessions, storage, settings, only):
+            context = (sessions, storage, settings, only)
+            if run_once(*context) or find_missing_rhythm(*context):
                 continue
         except Exception:
             log.exception("Error del proceso; sigue en un rato")

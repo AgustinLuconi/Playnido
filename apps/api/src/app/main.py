@@ -57,6 +57,7 @@ from app.schemas import (
     PlayOut,
     PositionIn,
     RegisterIn,
+    RhythmOut,
     TokenOut,
     UploadIn,
     UploadOut,
@@ -304,6 +305,13 @@ def get_lyrics(item: Viewable) -> LyricsOut:
     if item.lyrics is None:
         raise HTTPException(404, "Todavía no tiene letra.")
     return LyricsOut(text=item.lyrics)
+
+
+@app.get("/api/media/{item_id}/rhythm")
+def get_rhythm(item: Viewable) -> RhythmOut:
+    if not item.rhythm:
+        raise HTTPException(404, "No tiene un ritmo marcado.")
+    return RhythmOut.model_validate_json(item.rhythm)
 
 
 @app.put("/api/media/{item_id}/lyrics", status_code=204)
