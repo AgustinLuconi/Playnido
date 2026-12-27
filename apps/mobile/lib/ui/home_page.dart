@@ -280,16 +280,16 @@ class _AccountBird extends StatelessWidget {
   final User user;
   final double size;
 
+  String get _id => user.handle ?? user.id;
+
   @override
-  Widget build(BuildContext context) {
-    final id = user.handle ?? user.id;
-    return ClipOval(
-      child: ColoredBox(
-        color: birdTint(context, id),
-        child: SizedBox.square(dimension: size, child: Bird(id: id)),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    clipBehavior: Clip.antiAlias,
+    decoration: BoxDecoration(color: birdTint(context, _id), shape: BoxShape.circle),
+    child: Bird(id: _id),
+  );
 }
 
 class _Notice extends StatelessWidget {
