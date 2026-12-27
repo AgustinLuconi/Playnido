@@ -2,7 +2,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { api, type User } from '../lib/api.ts'
 import { Link } from '../lib/Link.tsx'
 import { Alert } from '../library/Alert.tsx'
-import { Egg, eggTint } from '../library/Cover.tsx'
+import { Bird } from '../library/Bird.tsx'
+import { birdTint } from '../library/Cover.tsx'
 import { PublicList } from '../publish/PublicList.tsx'
 
 export function ChannelPage({ handle, user }: { handle: string; user: User | null }) {
@@ -40,10 +41,10 @@ export function ChannelPage({ handle, user }: { handle: string; user: User | nul
   return (
     <div>
       <div
-        className="egg-tint flex items-start gap-4 rounded-3xl p-5 md:gap-6 md:p-8"
-        style={eggTint(handle)}
+        className="bird-tint flex items-start gap-4 rounded-3xl p-5 md:gap-6 md:p-8"
+        style={birdTint(handle)}
       >
-        <Egg id={handle} className="size-20 shrink-0 md:size-28" />
+        <Bird id={handle} className="size-20 shrink-0 rounded-full bg-lift/60 md:size-28" />
         <div className="min-w-0 pt-1">
           <h1 className="text-3xl leading-tight font-bold tracking-tight wrap-anywhere">{name}</h1>
           <p>

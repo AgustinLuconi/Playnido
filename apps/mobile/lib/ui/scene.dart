@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../covers.dart';
 import '../models.dart';
 import '../rhythm.dart';
+import 'bird.dart';
 import 'cover.dart';
 import 'mood.dart';
 import 'theme.dart';
@@ -97,6 +98,7 @@ class SongScene extends StatelessWidget {
               builder: (context, time) => WithCover(
                 item: item,
                 covers: covers,
+                waiting: ColoredBox(color: birdTint(context, item.id, amount: 0.6)),
                 builder: (context, file) => file == null
                     ? CustomPaint(painter: _Lights(context, Mood.of(item.id), time, beat))
                     : _CoverLights(file: file, time: time, beat: beat),
@@ -212,7 +214,8 @@ class _CoverLights extends StatelessWidget {
 /// Cuánto se corre, cuántos grados gira, y cuánto se ensancha y se estira.
 typedef _Pose = (Offset, double, double, double);
 
-/// La tapa o el huevo en grande, con el movimiento de cada tema y ondas que salen de él.
+/// La tapa en grande, con el movimiento de cada tema y ondas que salen de ella. Si no tiene, su
+/// ave.
 class DancingCover extends StatelessWidget {
   const DancingCover({
     super.key,
@@ -246,14 +249,15 @@ class DancingCover extends StatelessWidget {
         item: item,
         covers: covers,
         builder: (context, file) {
-          final picture = file == null
-              ? Egg(id: item.id)
-              : Center(
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Cover(item: item, covers: covers, radius: 18),
-                  ),
-                );
+          if (file == null) {
+            return Clock(
+              // Una vuelta larga y con golpes enteros: así no salta al volver a empezar.
+              lap: mood.tempo * 30,
+              moving: moving,
+              builder: (context, time) =>
+                  DancingBird(id: item.id, time: time, tempo: mood.tempo, beat: beat),
+            );
+          }
           return Stack(
             fit: StackFit.expand,
             clipBehavior: Clip.none,
@@ -261,25 +265,29 @@ class DancingCover extends StatelessWidget {
               Clock(
                 lap: mood.tempo * 2,
                 moving: moving,
-                builder: (context, time) => CustomPaint(
-                  painter: _Waves(time, beat, context.palette.ink, file == null ? item.id : null),
-                ),
+                builder: (context, time) =>
+                    CustomPaint(painter: _Waves(time, beat, context.palette.ink)),
               ),
               Clock(
                 lap: mood.tempo * (calm / 2),
                 moving: moving,
                 builder: (context, time) => AnimatedBuilder(
                   animation: time,
-                  // Una tapa cuadrada se mueve menos que un huevo.
                   builder: (context, child) {
-                    final much = file == null ? 1.0 : 0.3;
                     final pulse = beat?.call();
                     final pose = pulse == null
-                        ? _alone(mood.move, time.value, much)
-                        : _dancing(mood.move, pulse, much);
+                        ? _alone(mood.move, time.value)
+                        : _dancing(mood.move, pulse);
                     return _posed(pose, child!);
                   },
-                  child: RepaintBoundary(child: picture),
+                  child: RepaintBoundary(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: Cover(item: item, covers: covers, radius: 18),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -289,24 +297,27 @@ class DancingCover extends StatelessWidget {
     );
   }
 
+  // Cuánto se mueve: una tapa cuadrada, si se mueve mucho, marea.
+  static const _much = 0.3;
+
   /// Con cada golpe de la música.
-  static _Pose _dancing(Move move, Pulse pulse, double much) {
-    final sway = pulse.sway * much;
-    final beat = pulse.beat * much;
+  static _Pose _dancing(Move move, Pulse pulse) {
+    final sway = pulse.sway * _much;
+    final beat = pulse.beat * _much;
     return switch (move) {
       Move.hamaca => (Offset.zero, 7 * sway, 1.0, 1.0),
-      Move.salto => (Offset(0, -0.1 * pulse.hop * much), 0.0, 1 + 0.06 * beat, 1 - 0.06 * beat),
+      Move.salto => (Offset(0, -0.1 * pulse.hop * _much), 0.0, 1 + 0.06 * beat, 1 - 0.06 * beat),
       Move.vaiven => (Offset(0.09 * sway, 0), 14 * sway, 1.0, 1.0),
       Move.latido => (Offset.zero, 0.0, 1 + 0.1 * beat, 1 + 0.1 * beat),
     };
   }
 
   /// Con la velocidad propia del tema.
-  static _Pose _alone(Move move, double time, double much) {
-    final swing = sin(time * 2 * pi) * much;
-    final jump = sin(time * pi) * much;
-    final squash = (1 - 2 * sin(time * pi)) * 0.04 * much;
-    final beat = (_bump(time, 0.15) * 0.07 + _bump(time, 0.42) * 0.04) * much;
+  static _Pose _alone(Move move, double time) {
+    final swing = sin(time * 2 * pi) * _much;
+    final jump = sin(time * pi) * _much;
+    final squash = (1 - 2 * sin(time * pi)) * 0.04 * _much;
+    final beat = (_bump(time, 0.15) * 0.07 + _bump(time, 0.42) * 0.04) * _much;
     return switch (move) {
       Move.hamaca => (Offset.zero, -7 * swing, 1.0, 1.0),
       Move.salto => (Offset(0, -0.09 * jump), 0.0, 1 + squash, 1 - squash),
@@ -335,14 +346,13 @@ class DancingCover extends StatelessWidget {
   }
 }
 
-/// Contornos que se agrandan y se apagan: de un huevo, o de una tapa si [egg] es null.
+/// Contornos de la tapa que se agrandan y se apagan.
 class _Waves extends CustomPainter {
-  _Waves(this.time, this.beat, this.color, this.egg) : super(repaint: time);
+  _Waves(this.time, this.beat, this.color) : super(repaint: time);
 
   final Animation<double> time;
   final Beat? beat;
   final Color color;
-  final String? egg;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -363,22 +373,15 @@ class _Waves extends CustomPainter {
         ..save()
         ..translate(middle.dx, middle.dy)
         ..scale(grown);
-      if (egg case final id?) {
-        canvas.scale(side / 64);
-        paint.strokeWidth = 64 / side * 3 / grown;
-        canvas.drawPath(eggOutline(id), paint);
-      } else {
-        paint.strokeWidth = 3 / grown;
-        final frame = Rect.fromCenter(center: Offset.zero, width: side, height: side);
-        canvas.drawRRect(RRect.fromRectAndRadius(frame, const Radius.circular(18)), paint);
-      }
+      paint.strokeWidth = 3 / grown;
+      final frame = Rect.fromCenter(center: Offset.zero, width: side, height: side);
+      canvas.drawRRect(RRect.fromRectAndRadius(frame, const Radius.circular(18)), paint);
       canvas.restore();
     }
   }
 
   @override
-  bool shouldRepaint(_Waves old) =>
-      old.time != time || old.beat != beat || old.color != color || old.egg != egg;
+  bool shouldRepaint(_Waves old) => old.time != time || old.beat != beat || old.color != color;
 }
 
 /// Tres barritas que suben y bajan sobre la tapa de lo que está sonando.

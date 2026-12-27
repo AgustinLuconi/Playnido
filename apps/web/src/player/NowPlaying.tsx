@@ -21,7 +21,7 @@ import { usePlayer } from './PlayerContext.tsx'
 import { NEXT_MODE, REPEAT_LABEL } from './queue.ts'
 import { useRhythm } from './useRhythm.ts'
 
-/** Lo que suena, a pantalla completa y con el color de su huevo o de su tapa. */
+/** Lo que suena, a pantalla completa y con los colores de su tapa o de su ave. */
 export function NowPlaying({
   item,
   showLyrics,
@@ -37,7 +37,7 @@ export function NowPlaying({
 }) {
   const player = usePlayer()
   const ref = useRef<HTMLElement>(null)
-  useRhythm(ref, item)
+  const pulse = useRhythm(ref, item)
   const lyrics = showLyrics && item.has_lyrics
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat
   useEffect(() => {
@@ -97,7 +97,7 @@ export function NowPlaying({
             </div>
           ) : (
             <div className="grid min-h-0 flex-1 place-items-center md:h-full">
-              <DancingCover item={item} playing={player.playing} />
+              <DancingCover item={item} playing={player.playing} pulse={pulse} />
             </div>
           )}
 

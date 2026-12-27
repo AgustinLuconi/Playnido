@@ -1,9 +1,9 @@
-import { useEffect, useId, useMemo, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import type { MediaItem } from '../lib/api.ts'
-import { eggFor } from '../lib/egg.ts'
+import { birdFor } from '../lib/bird.ts'
 import { moodFor } from '../lib/mood.ts'
-
-const EGG_SHAPE = 'M32 6c10.500 0 18 15.500 18 28a18 18 0 0 1-36 0C14 21.500 21.500 6 32 6z'
+import type { Pulse } from '../lib/rhythm.ts'
+import { Bird, DancingBird } from './Bird.tsx'
 
 // El enlace firmado de la tapa cambia en cada consulta: se guarda el primero para no
 // volver a bajar la imagen todo el tiempo.
@@ -18,14 +18,14 @@ function coverUrl(item: MediaItem): string | null {
   return item.cover_url
 }
 
-/** La tapa, o un huevo sobre su propio color si no tiene. `className` da el tamaño. */
+/** La tapa, o un ave sobre su propio color si no tiene. `className` da el tamaño. */
 export function Cover({ item, className }: { item: MediaItem; className: string }) {
   const url = coverUrl(item)
   if (url)
     return <img src={url} alt="" className={`${className} rounded-md object-cover`} loading="lazy" />
   return (
-    <span className={`${className} egg-tint grid place-items-center rounded-md`} style={tint(item)}>
-      <Egg id={item.id} className="h-[78%] w-[78%]" />
+    <span className={`${className} bird-tint grid place-items-center overflow-hidden rounded-md`} style={tint(item)}>
+      <Bird id={item.id} className="h-full w-full" />
     </span>
   )
 }
@@ -35,8 +35,8 @@ export function WideCover({ item }: { item: MediaItem }) {
   const url = coverUrl(item)
   if (!url)
     return (
-      <span className="egg-tint absolute inset-0 grid place-items-center" style={tint(item)}>
-        <Egg id={item.id} className="h-[74%] w-[74%]" />
+      <span className="bird-tint absolute inset-0" style={tint(item)}>
+        <Bird id={item.id} whole className="absolute inset-0 h-full w-full p-[3%]" />
       </span>
     )
   if (item.kind === 'video')
@@ -99,11 +99,18 @@ function TinyCover({ url, className }: { url: string; className: string }) {
 }
 const TINY = 12
 
-/** La tapa o el huevo en grande, con el movimiento de cada tema y ondas que salen de él. */
-export function DancingCover({ item, playing }: { item: MediaItem; playing: boolean }) {
+/** La tapa en grande, con el movimiento de cada tema y ondas que salen de ella. Si no tiene, su ave. */
+export function DancingCover({
+  item,
+  playing,
+  pulse,
+}: {
+  item: MediaItem
+  playing: boolean
+  pulse: (() => Pulse) | null
+}) {
   const url = coverUrl(item)
-  const { move } = moodFor(item.id)
-  const { tilt } = eggFor(item.id)
+  const { move, tempo } = moodFor(item.id)
   return (
     <div
       key={item.id}
@@ -122,17 +129,7 @@ export function DancingCover({ item, playing }: { item: MediaItem; playing: bool
           />
         </div>
       ) : (
-        <div className="relative h-full max-h-[26rem] min-h-0 w-full">
-          <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full overflow-visible" aria-hidden="true">
-            <g transform={`rotate(${tilt} 32 32)`} className="fill-none stroke-ink">
-              <path d={EGG_SHAPE} className="wave" />
-              <path d={EGG_SHAPE} className="wave wave-late" />
-            </g>
-          </svg>
-          <div className={`move move-${move} absolute inset-0`}>
-            <Egg id={item.id} className="h-full w-full" />
-          </div>
-        </div>
+        <DancingBird id={item.id} playing={playing} pulse={pulse} tempo={tempo} />
       )}
     </div>
   )
@@ -160,7 +157,7 @@ function moodStyle(id: string) {
   const { colors, tempo } = moodFor(id)
   const [first, second, third] = colors
   return {
-    '--egg': first,
+    '--tone': first,
     '--light-1': first,
     '--light-2': second,
     '--light-3': third,
@@ -176,26 +173,6 @@ function Backdrop({ url }: { url: string }) {
   )
 }
 
-const tint = (item: MediaItem) => eggTint(item.id)
+const tint = (item: MediaItem) => birdTint(item.id)
 // oxlint-disable-next-line react/only-export-components
-export const eggTint = (id: string) => ({ '--egg': eggFor(id).shell }) as CSSProperties
-
-export function Egg({ id, className }: { id: string; className: string }) {
-  const clip = useId()
-  const egg = useMemo(() => eggFor(id), [id])
-  return (
-    <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
-      <clipPath id={clip}>
-        <path d={EGG_SHAPE} />
-      </clipPath>
-      <g transform={`rotate(${egg.tilt} 32 32)`}>
-        <path d={EGG_SHAPE} fill={egg.shell} />
-        <g clipPath={`url(#${clip})`} fill={egg.speck}>
-          {egg.specks.map((speck, index) => (
-            <circle key={index} cx={speck.x} cy={speck.y} r={speck.r} />
-          ))}
-        </g>
-      </g>
-    </svg>
-  )
-}
+export const birdTint = (id: string) => ({ '--tone': birdFor(id).color }) as CSSProperties

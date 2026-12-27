@@ -37,7 +37,8 @@ class Rhythm {
 
   Map<String, dynamic> toJson() => {'beats': beats, 'force': force};
 
-  static const _still = (
+  /// Sin moverse.
+  static const Pulse still = (
     beat: 0.0,
     sway: 0.0,
     hop: 0.0,
@@ -51,7 +52,7 @@ class Rhythm {
   /// Igual que en la web (`rhythm.ts`).
   Pulse pulseAt(double time) {
     final last = _lastBefore(time);
-    if (last < 0) return _still;
+    if (last < 0) return still;
     final start = beats[last];
     final next = last + 1 < beats.length ? beats[last + 1] : start + _longest / 2;
     final gap = min(_longest, next - start);
@@ -72,6 +73,15 @@ class Rhythm {
       hop: amount * sin(pi * phase),
       waves: [wave(last), wave(last - 1)],
     );
+  }
+
+  /// Un vaivén parejo, para lo que no tiene un ritmo claro. [gap] es lo que tarda cada golpe.
+  static Pulse steady(double time, double gap) {
+    final even = (time / gap / 2).floor() * 2;
+    return Rhythm(
+      beats: [for (var at = 0; at < 3; at++) (even + at) * gap],
+      force: const [5, 5, 5],
+    ).pulseAt(time);
   }
 
   double _strength(int at) => at < 0 || at >= force.length ? 0 : force[at] / 9;

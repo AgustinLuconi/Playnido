@@ -22,9 +22,9 @@ void main() {
       return '${hex.join(' ')} ${move.name} ${tempo.inMilliseconds}';
     }
 
-    expect(describe('a'), '2f9c8b f08a6c f6d98a salto 1800');
-    expect(describe('tema-1'), 'a8a065 6fbcb0 c4cf6a salto 3000');
-    expect(describe('tema-2'), '9fcfc4 f4a98c f5dc8c vaiven 2200');
+    expect(describe('a'), '8fbce8 7fd8c0 c9b0ec salto 1800');
+    expect(describe('tema-1'), 'f0a58c 6fbcb0 f4d47a salto 3000');
+    expect(describe('tema-2'), 'b3a2e6 f08aa8 f2b35b vaiven 2200');
   });
 
   group('ritmo', () {

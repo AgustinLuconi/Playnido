@@ -1,15 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, type RefObject } from 'react'
+import { useCallback, useEffect, type RefObject } from 'react'
 import { api, type MediaItem } from '../lib/api.ts'
-import { pulseAt } from '../lib/rhythm.ts'
+import { pulseAt, type Pulse } from '../lib/rhythm.ts'
 import { usePlayer } from './PlayerContext.tsx'
 
 /**
  * Mueve lo que está dentro de `ref` con los golpes de la música. En cada cuadro anota en variables
  * de CSS cómo se siente ese momento; `index.css` decide qué hace cada cosa con eso. Sin ritmo, todo
  * se mueve con la velocidad propia del tema.
+ *
+ * Devuelve lo mismo para lo que se dibuja a mano, o `null` si el tema no tiene un ritmo claro.
  */
-export function useRhythm(ref: RefObject<HTMLElement | null>, item: MediaItem) {
+export function useRhythm(
+  ref: RefObject<HTMLElement | null>,
+  item: MediaItem,
+): (() => Pulse) | null {
   const { playing, now } = usePlayer()
   const { data: rhythm } = useQuery({
     queryKey: ['rhythm', item.id],
@@ -41,4 +46,9 @@ export function useRhythm(ref: RefObject<HTMLElement | null>, item: MediaItem) {
       delete element.dataset.rhythm
     }
   }, [ref, rhythm, playing, now])
+  const pulse = useCallback(
+    () => pulseAt(rhythm ?? { beats: [], force: [] }, now()),
+    [rhythm, now],
+  )
+  return rhythm ? pulse : null
 }

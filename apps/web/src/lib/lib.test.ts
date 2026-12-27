@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api, type MediaItem } from './api.ts'
-import { eggFor } from './egg.ts'
+import { BIRDS, birdFor } from './bird.ts'
 import { moodFor } from './mood.ts'
 import { pulseAt } from './rhythm.ts'
 import { lineAt, parseLyrics } from './lrc.ts'
@@ -20,34 +20,33 @@ describe('formato', () => {
   })
 })
 
-describe('huevos', () => {
-  it('el mismo tema da siempre el mismo huevo', () => {
-    expect(eggFor('abc')).toEqual(eggFor('abc'))
-    expect(eggFor('abc')).not.toEqual(eggFor('abd'))
+describe('aves', () => {
+  it('el mismo tema da siempre la misma', () => {
+    expect(birdFor('abc')).toEqual(birdFor('abc'))
   })
-  it('usa todos los colores', () => {
-    const shells = new Set(Array.from({ length: 300 }, (_, i) => eggFor(`tema-${i}`).shell))
-    expect(shells.size).toBe(6)
+  it('las usa a todas', () => {
+    const names = new Set(Array.from({ length: 300 }, (_, i) => birdFor(`tema-${i}`).name))
+    expect(names.size).toBe(BIRDS.length)
   })
 })
 
 describe('ánimo de cada tema', () => {
-  it('es siempre el mismo y sus colores acompañan al huevo', () => {
+  it('es siempre el mismo y sus colores acompañan al ave', () => {
     expect(moodFor('abc')).toEqual(moodFor('abc'))
-    expect(moodFor('abc').colors[0]).toBe(eggFor('abc').shell)
+    expect(moodFor('abc').colors[0]).toBe(birdFor('abc').color)
   })
   it('reparte todos los colores y movimientos', () => {
     const moods = Array.from({ length: 400 }, (_, i) => moodFor(`tema-${i}`))
-    expect(new Set(moods.map((mood) => mood.colors.join())).size).toBe(18)
+    expect(new Set(moods.map((mood) => mood.colors.join())).size).toBe(24)
     expect(new Set(moods.map((mood) => mood.move)).size).toBe(4)
     expect(moods.every(({ tempo }) => tempo >= 1.8 && tempo <= 3.2)).toBe(true)
   })
   it('coincide con la app del teléfono', () => {
     // Los mismos valores están en `units_test.dart`.
     expect(['a', 'tema-1', 'tema-2'].map((id) => moodFor(id))).toEqual([
-      { colors: ['#2f9c8b', '#f08a6c', '#f6d98a'], move: 'salto', tempo: 1.8 },
-      { colors: ['#a8a065', '#6fbcb0', '#c4cf6a'], move: 'salto', tempo: 3 },
-      { colors: ['#9fcfc4', '#f4a98c', '#f5dc8c'], move: 'vaiven', tempo: 2.2 },
+      { colors: ['#8fbce8', '#7fd8c0', '#c9b0ec'], move: 'salto', tempo: 1.8 },
+      { colors: ['#f0a58c', '#6fbcb0', '#f4d47a'], move: 'salto', tempo: 3 },
+      { colors: ['#b3a2e6', '#f08aa8', '#f2b35b'], move: 'vaiven', tempo: 2.2 },
     ])
   })
 })

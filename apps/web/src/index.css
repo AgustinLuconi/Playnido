@@ -115,9 +115,14 @@
   .nav-item {
     @apply flex flex-col items-center justify-center gap-1 rounded-xl text-xs font-medium text-soft transition-colors hover:text-ink aria-[current]:font-semibold aria-[current]:text-ink md:min-h-11 md:flex-row md:justify-start md:gap-3 md:px-3 md:text-base md:hover:bg-line/60 md:aria-[current]:bg-line;
   }
-  /* El color de cada huevo, suave, detrás de él. */
-  .egg-tint {
-    background: color-mix(in oklab, var(--egg) var(--tint, 38%), var(--c-lift));
+  /* El color de cada ave, suave, detrás de ella. */
+  .bird-tint {
+    background: color-mix(in oklab, var(--tone) var(--tint, 38%), var(--c-lift));
+  }
+  @media (width >= 48rem) {
+    .branch-fade {
+      mask-image: linear-gradient(to right, transparent, #000 14%, #000 86%, transparent);
+    }
   }
   .on-tint {
     --c-line: color-mix(in oklab, var(--c-ink) 22%, transparent);
@@ -182,7 +187,7 @@
 /* La escena de lo que suena. Los colores, el movimiento y la velocidad salen de `mood.ts`. */
 .scene {
   --strength: 60%;
-  background: color-mix(in oklab, var(--egg) var(--strength), var(--c-lift));
+  background: color-mix(in oklab, var(--tone) var(--strength), var(--c-lift));
 }
 @media (prefers-color-scheme: dark) {
   .scene {
@@ -364,7 +369,7 @@
     animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
   }
 }
-/* `--much` achica el movimiento: una tapa cuadrada se mueve menos que un huevo. */
+/* `--much` achica el movimiento: una tapa cuadrada, si se mueve mucho, marea. */
 @keyframes hamaca {
   25% {
     transform: rotate(calc(-7deg * var(--much, 1)));

@@ -7,6 +7,7 @@ import '../brand.dart';
 import '../library.dart';
 import '../models.dart';
 import 'actions.dart';
+import 'bird.dart';
 import 'cover.dart';
 import 'explore.dart';
 import 'lists_page.dart';
@@ -126,7 +127,7 @@ class _HomePageState extends State<HomePage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
-            leading: _AccountEgg(user: account.user.value, size: 52),
+            leading: _AccountBird(user: account.user.value, size: 52),
             title: Text(
               account.user.value.name,
               style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
@@ -168,7 +169,7 @@ class _HomePageState extends State<HomePage> {
               IconButton(
                 tooltip: 'Tu cuenta',
                 padding: EdgeInsets.zero,
-                icon: _AccountEgg(user: account.user.value, size: 40),
+                icon: _AccountBird(user: account.user.value, size: 40),
                 onPressed: _showAccount,
               ),
             ],
@@ -272,21 +273,23 @@ class _HomePageState extends State<HomePage> {
   );
 }
 
-/// Cada persona es un huevo, el mismo que se ve en su canal.
-class _AccountEgg extends StatelessWidget {
-  const _AccountEgg({required this.user, required this.size});
+/// Cada persona es un ave, la misma que se ve en su canal.
+class _AccountBird extends StatelessWidget {
+  const _AccountBird({required this.user, required this.size});
 
   final User user;
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    padding: EdgeInsets.all(size * 0.1),
-    decoration: BoxDecoration(color: context.palette.line, shape: BoxShape.circle),
-    child: Egg(id: user.handle ?? user.id),
-  );
+  Widget build(BuildContext context) {
+    final id = user.handle ?? user.id;
+    return ClipOval(
+      child: ColoredBox(
+        color: birdTint(context, id),
+        child: SizedBox.square(dimension: size, child: Bird(id: id)),
+      ),
+    );
+  }
 }
 
 class _Notice extends StatelessWidget {

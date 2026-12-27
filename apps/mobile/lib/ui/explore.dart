@@ -7,6 +7,7 @@ import '../account.dart';
 import '../api.dart';
 import '../models.dart';
 import 'actions.dart';
+import 'bird.dart';
 import 'cover.dart';
 import 'media_list.dart';
 import 'player_bar.dart';
@@ -258,13 +259,18 @@ class _ChannelPageState extends State<ChannelPage> {
               margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: eggTint(context, _handle),
+                color: birdTint(context, _handle),
                 borderRadius: BorderRadius.circular(24),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox.square(dimension: 76, child: Egg(id: _handle)),
+                  ClipOval(
+                    child: ColoredBox(
+                      color: context.palette.lift.withValues(alpha: 0.6),
+                      child: SizedBox.square(dimension: 76, child: Bird(id: _handle)),
+                    ),
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

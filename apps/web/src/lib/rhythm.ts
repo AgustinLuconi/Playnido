@@ -18,7 +18,8 @@ export interface Pulse {
   waves: { size: number; glow: number }[]
 }
 
-const STILL: Pulse = {
+/** Sin moverse. */
+export const STILL: Pulse = {
   beat: 0,
   sway: 0,
   hop: 0,
@@ -53,6 +54,13 @@ export function pulseAt({ beats, force }: Rhythm, time: number): Pulse {
       return { size, glow: strength(at) * (1 - size) }
     }),
   }
+}
+
+/** Un vaivén parejo, para lo que no tiene un ritmo claro. `gap` es lo que tarda cada golpe. */
+export function steadyPulse(time: number, gap: number): Pulse {
+  const even = Math.floor(time / gap / 2) * 2
+  const beats = [0, 1, 2].map((at) => (even + at) * gap)
+  return pulseAt({ beats, force: [5, 5, 5] }, time)
 }
 
 /** El último golpe que ya sonó, o -1. */

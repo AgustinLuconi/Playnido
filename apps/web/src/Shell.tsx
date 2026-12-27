@@ -7,7 +7,8 @@ import { Link } from './lib/Link.tsx'
 import { refreshEvery } from './library/waiting.ts'
 import { navigate, usePath } from './lib/router.ts'
 import { AccountMenu, Storage } from './library/AccountMenu.tsx'
-import { Egg } from './library/Cover.tsx'
+import { Bird } from './library/Bird.tsx'
+import { birdTint } from './library/Cover.tsx'
 import { InviteDialog } from './library/InviteDialog.tsx'
 import { LibraryPage } from './library/LibraryPage.tsx'
 import { useUploads } from './library/useUploads.ts'
@@ -227,7 +228,7 @@ function Brand({ to }: { to: string }) {
   )
 }
 
-/** Cada persona es un huevo, el mismo que se ve en su canal. */
+/** Cada persona es un ave, la misma que se ve en su canal. */
 function AccountButton({
   user,
   onClick,
@@ -248,8 +249,11 @@ function AccountButton({
           : 'btn-icon -mr-1.5'
       }
     >
-      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-line">
-        <Egg id={user.handle ?? user.id} className="size-8" />
+      <span
+        className="bird-tint size-10 shrink-0 overflow-hidden rounded-full"
+        style={birdTint(user.handle ?? user.id)}
+      >
+        <Bird id={user.handle ?? user.id} className="size-10" />
       </span>
       {showName && <span className="truncate">{user.name}</span>}
     </button>
