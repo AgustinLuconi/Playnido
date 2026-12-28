@@ -132,6 +132,9 @@ class Media {
   bool get isWaiting => status == 'processing' && isVideo && progress == 0;
   Duration get duration => Duration(milliseconds: (seconds * 1000).round());
 
+  /// Como se va a ver si se le saca la imagen.
+  Media withoutCover() => Media.fromJson({...toJson(), 'cover_url': null});
+
   Media copyWith({bool? favorite, double? position}) => Media(
     id: id,
     kind: kind,

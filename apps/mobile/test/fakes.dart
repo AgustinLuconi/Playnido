@@ -63,6 +63,11 @@ Map<String, Object?> foreign(String id) => {
   'license_source_url': 'https://origen.test/$id',
 };
 
+/// Una imagen de un punto.
+final pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
 /// Un servidor de mentira que anota lo que le piden.
 class FakeServer {
   List<Map<String, Object?>> items = [song('a'), song('b'), song('c'), song('v', kind: 'video')];
@@ -84,7 +89,14 @@ class FakeServer {
   late final client = MockClient((request) async {
     if (!online) throw const SocketException('sin red');
     requests.add('${request.method} ${request.url.path}');
-    bodies.add(request.body.isEmpty ? null : jsonDecode(request.body));
+    final isPicture = request.headers['Content-Type'] == 'image/jpeg';
+    bodies.add(
+      request.bodyBytes.isEmpty
+          ? null
+          : isPicture
+          ? request.bodyBytes
+          : jsonDecode(request.body),
+    );
     headers.add(request.headers);
     if (failWith != null) return _json({'detail': 'No se pudo.'}, failWith!);
     final path = request.url.path;
@@ -137,6 +149,7 @@ class FakeServer {
         }),
         '/api/playlists' => _json(playlists),
         '/api/history' => _json(<Object>[]),
+        _ when path.startsWith('/archivos/') => http.Response.bytes(pixel, 200),
         _ => http.Response('', 404),
       };
     }
@@ -153,6 +166,12 @@ class FakeServer {
         'item_ids': <String>[],
       }, 201);
     }
+    if (RegExp(r'^/api/media/(\w+)(/cover)?$').firstMatch(path) case final match?) {
+      final changes = match[2] == null
+          ? (bodies.last! as Map).cast<String, Object?>()
+          : {'cover_url': isPicture ? '/archivos/cover-${requests.length}.jpg?firma=1' : null};
+      items = items.map((item) => item['id'] == match[1] ? {...item, ...changes} : item).toList();
+    }
     return http.Response('', 204);
   });
 
@@ -166,6 +185,7 @@ class FakeEngine implements Engine {
   @override
   final state = ValueNotifier(const EngineState());
   final loaded = <(Uri, Duration)>[];
+  final volumes = <double>[];
   bool fails = false;
 
   @override
@@ -202,6 +222,8 @@ class FakeEngine implements Engine {
   Future<void> pause() async => _set(playing: false);
   @override
   Future<void> seek(Duration position) async => _set(position: position);
+  @override
+  Future<void> setVolume(double volume) async => volumes.add(volume);
   @override
   Future<void> unload() async => state.value = const EngineState();
   @override

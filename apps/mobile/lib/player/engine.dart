@@ -36,6 +36,9 @@ abstract class Engine {
   Future<void> seek(Duration position);
   Future<void> unload();
 
+  /// De 0 a 1. Vale también para lo que se cargue después.
+  Future<void> setVolume(double volume);
+
   /// Las alturas que se pueden elegir (720, 480...). Vacío si hay una sola.
   Future<List<int>> qualities();
 
@@ -50,6 +53,7 @@ class VideoEngine implements Engine {
   @override
   final state = ValueNotifier(const EngineState());
   final _controller = ValueNotifier<VideoPlayerController?>(null);
+  double _volume = 1;
 
   @override
   Future<void> load(Uri source, Duration from) async {
@@ -62,6 +66,7 @@ class VideoEngine implements Engine {
     controller.addListener(() => _publish(controller));
     await controller.initialize();
     if (_controller.value != controller) return;
+    if (_volume < 1) await controller.setVolume(_volume);
     if (from > Duration.zero) await controller.seekTo(from);
     if (_controller.value != controller) return;
     await controller.play();
@@ -96,6 +101,12 @@ class VideoEngine implements Engine {
     _controller.value = null;
     state.value = const EngineState();
     await controller?.dispose();
+  }
+
+  @override
+  Future<void> setVolume(double volume) async {
+    _volume = volume;
+    await _controller.value?.setVolume(volume);
   }
 
   Future<List<VideoTrack>> _tracks() async {

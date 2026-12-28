@@ -7,6 +7,7 @@ import '../api.dart';
 import '../downloads.dart';
 import '../models.dart';
 import 'cover.dart';
+import 'edit_sheet.dart';
 import 'explore.dart';
 import 'theme.dart';
 
@@ -114,6 +115,12 @@ Future<void> showItemMenu(
               () => account.downloads.add(item),
             ),
           },
+          if (item.mine)
+            option(
+              Icons.edit_outlined,
+              'Editar datos e imagen',
+              () => showEdit(context, account, item),
+            ),
           if (item.channel case final channel? when !item.mine)
             option(
               Icons.account_circle_outlined,

@@ -59,6 +59,33 @@ void main() {
       expect(server.sent('/v/position'), hasLength(1));
     });
 
+    test('una imagen nueva reemplaza a la anterior, también en el teléfono', () async {
+      final library = phone.account.library;
+      final covers = phone.account.covers;
+      Future<void> change(List<int>? picture) => library.edit(
+        library['a']!,
+        title: 'Tema a',
+        artist: 'Ana',
+        album: '',
+        picture: picture,
+        removePicture: picture == null,
+      );
+
+      await change(pixel);
+      final first = await covers.get(library['a']!);
+      await change(pixel);
+      expect(covers.ready(library['a']!), isNull);
+      final second = await covers.get(library['a']!);
+      expect(second!.path, isNot(first!.path));
+      expect(first.existsSync(), isFalse);
+      // Los datos eran los mismos, así que no se mandaron.
+      expect(server.sent('PATCH'), isEmpty);
+
+      await change(null);
+      expect(library['a']!.coverUrl, isNull);
+      expect(covers.ready(library['a']!), isNull);
+    });
+
     test('un favorito que el servidor rechaza vuelve atrás', () async {
       final library = phone.account.library;
       server.failWith = 500;
@@ -231,6 +258,21 @@ void main() {
       await player.play();
       expect(player.position.value, Duration.zero);
       expect(player.playing, isTrue);
+    });
+
+    test('se apaga al terminar el tema si se le pide, y por esa sola vez', () async {
+      final player = phone.account.player;
+      await player.playAll(phone.account.library.music);
+      player.sleepWhenDone();
+      phone.engine.finish();
+      await settle();
+      expect(player.current!.id, 'a');
+      expect(player.wanted, isFalse);
+      expect(player.sleepAtEnd, isFalse);
+      await player.play();
+      phone.engine.finish();
+      await settle();
+      expect(player.current!.id, 'b');
     });
 
     test('repite uno sin cargarlo de nuevo', () async {

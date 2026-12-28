@@ -14,6 +14,7 @@ import 'cover.dart';
 import 'lyrics_view.dart';
 import 'player_bar.dart';
 import 'scene.dart';
+import 'sleep_sheet.dart';
 import 'theme.dart';
 
 void openPlayer(BuildContext context, Account account) {
@@ -278,6 +279,14 @@ class _PlayerPageState extends State<PlayerPage> {
                   chosen: _lyrics,
                   onPressed: () => setState(() => _lyrics = !_lyrics),
                 ),
+              _labeled(
+                context,
+                tooltip: 'Temporizador',
+                label: sleepLabel(player),
+                icon: Icons.bedtime_outlined,
+                chosen: player.sleepAt != null || player.sleepAtEnd,
+                onPressed: () => unawaited(showSleep(context, player)),
+              ),
               _labeled(
                 context,
                 tooltip: 'Lo que sigue',

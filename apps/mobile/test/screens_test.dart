@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:playnido/api.dart';
@@ -227,5 +228,47 @@ void main() {
     // Lo que no tiene letra no muestra el botón.
     await tapAndWait(tester, find.byTooltip('Siguiente').last);
     expect(find.byTooltip('Letra'), findsNothing);
+  });
+
+  testWidgets('cambia el título y la imagen de un tema', (tester) async {
+    const system = MethodChannel('app/sistema');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      system,
+      (call) async => call.method == 'elegirImagen' ? pixel : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(system, null));
+    await open(tester);
+    await tapAndWait(tester, find.byTooltip('Más opciones para Tema a'));
+    await tapAndWait(tester, find.text('Editar datos e imagen'));
+    expect(find.text('Quitar imagen'), findsNothing);
+    await tapAndWait(tester, find.text('Cambiar imagen'));
+    expect(find.bySemanticsLabel('La imagen elegida'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Título'), 'Zamba nueva');
+    await tapAndWait(tester, find.text('Guardar'));
+    await waitFor(tester, () => find.text('Guardar').evaluate().isEmpty);
+    expect(find.text('Zamba nueva'), findsOneWidget);
+    expect(server.sent('PUT /api/media/a/cover'), hasLength(1));
+    expect(phone.account.library['a']!.coverUrl, isNotNull);
+  });
+
+  testWidgets('el temporizador baja el volumen y apaga', (tester) async {
+    await open(tester);
+    await tapAndWait(tester, find.text('Tema a'));
+    await tapAndWait(tester, find.text('Tema a').last);
+    await tapAndWait(tester, find.byTooltip('Temporizador'));
+    await tapAndWait(tester, find.text('En 15 minutos'));
+    expect(find.textContaining('Hasta las'), findsOneWidget);
+    final player = phone.account.player;
+    await tester.pump(const Duration(minutes: 14, seconds: 40));
+    expect(phone.engine.volumes, isEmpty);
+    expect(player.playing, isTrue);
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(player.playing, isFalse);
+    expect(phone.engine.volumes.reduce((a, b) => a < b ? a : b), lessThan(0.1));
+    expect(phone.engine.volumes.last, 1);
+    expect(find.text('Dormir'), findsOneWidget);
   });
 }

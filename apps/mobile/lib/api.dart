@@ -141,6 +141,16 @@ class Api {
 
   Future<void> addPlay(String id) => _request('POST', '/media/$id/plays');
 
+  Future<void> edit(String id, {required String title, String artist = '', String album = ''}) =>
+      _request('PATCH', '/media/$id', {'title': title, 'artist': artist, 'album': album});
+
+  /// Con null la saca.
+  Future<void> setCover(String id, List<int>? jpeg) => _send(
+    jpeg == null ? 'DELETE' : 'PUT',
+    server.resolve('/api/media/$id/cover'),
+    file: jpeg,
+  );
+
   Future<void> setFavorite(String id, bool favorite) =>
       _request(favorite ? 'PUT' : 'DELETE', '/media/$id/favorite');
 
@@ -177,18 +187,27 @@ class Api {
   ];
 
   Future<Object?> _request(String method, String path, [Map<String, Object?>? body]) async {
-    final response = await _send(method, server.resolve('/api$path'), body);
+    final response = await _send(method, server.resolve('/api$path'), body: body);
     if (response.bodyBytes.isEmpty) return null;
     return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
-  Future<http.Response> _send(String method, Uri url, [Map<String, Object?>? body]) async {
+  Future<http.Response> _send(
+    String method,
+    Uri url, {
+    Map<String, Object?>? body,
+    List<int>? file,
+  }) async {
     final response = await _reach(() async {
       final request = http.Request(method, url);
       if (token != null) request.headers['Authorization'] = 'Bearer $token';
       if (body != null) {
         request.headers['Content-Type'] = 'application/json';
         request.body = jsonEncode(body);
+      }
+      if (file != null) {
+        request.headers['Content-Type'] = 'image/jpeg';
+        request.bodyBytes = file;
       }
       return http.Response.fromStream(await _client.send(request));
     });

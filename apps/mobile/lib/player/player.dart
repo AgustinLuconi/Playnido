@@ -24,6 +24,10 @@ class Player extends ChangeNotifier {
   /// Cuánto hay que escuchar para que quede en el historial.
   static const _countsAfter = Duration(seconds: 10);
 
+  /// Cuánto tarda en bajar el volumen antes de apagarse sola, y en cuántos pasos.
+  static const _fade = Duration(seconds: 10);
+  static const _fadeSteps = 40;
+
   final Library _library;
   final Downloads _downloads;
   final Sources _sources;
@@ -38,6 +42,9 @@ class Player extends ChangeNotifier {
   bool _ended = false;
   bool _hasAudio = false;
   int _request = 0;
+  Timer? _sleep;
+  DateTime? _sleepAt;
+  bool _sleepAtEnd = false;
 
   /// El último lugar de la cola para el que ya se buscó con qué seguir.
   int? _extended;
@@ -78,6 +85,49 @@ class Player extends ChangeNotifier {
   }
 
   Widget view() => _engine.view();
+
+  /// A qué hora se apaga sola, si se le pidió.
+  DateTime? get sleepAt => _sleepAt;
+
+  /// Si se apaga cuando termine lo que suena.
+  bool get sleepAtEnd => _sleepAtEnd;
+
+  void sleepIn(Duration time) {
+    _clearSleep();
+    _sleepAt = DateTime.now().add(time);
+    _sleep = Timer(time - _fade, _fallAsleep);
+    notifyListeners();
+  }
+
+  void sleepWhenDone() {
+    _clearSleep();
+    _sleepAtEnd = true;
+    notifyListeners();
+  }
+
+  void cancelSleep() {
+    _clearSleep();
+    notifyListeners();
+  }
+
+  void _clearSleep() {
+    _sleep?.cancel();
+    if (_sleepAt != null) unawaited(_engine.setVolume(1));
+    _sleep = null;
+    _sleepAt = null;
+    _sleepAtEnd = false;
+  }
+
+  void _fallAsleep() {
+    var left = _fadeSteps;
+    _sleep = Timer.periodic(_fade ~/ _fadeSteps, (_) async {
+      left--;
+      if (left > 0) return _engine.setVolume(left / _fadeSteps);
+      _sleep?.cancel();
+      await pause();
+      cancelSleep();
+    });
+  }
 
   bool _playable(String id) =>
       (_library[id]?.isReady ?? false) && (!_library.offline || _downloads.isReady(id));
@@ -183,6 +233,7 @@ class Player extends ChangeNotifier {
 
   Future<void> stop() async {
     _savePosition();
+    _clearSleep();
     _request++;
     _queue = PlayQueue.empty;
     _wanted = _loading = false;
@@ -329,6 +380,10 @@ class Player extends ChangeNotifier {
     _count();
     position.value = duration;
     _savePosition();
+    if (_sleepAtEnd) {
+      _wanted = false;
+      return cancelSleep();
+    }
     if (_repeat == Repeat.one || (_repeat == Repeat.all && _queue.entries.length == 1)) {
       _counted = false;
       _listened = Duration.zero;
@@ -365,6 +420,7 @@ class Player extends ChangeNotifier {
   @override
   void dispose() {
     _request++;
+    _sleep?.cancel();
     _library.removeListener(_onLibrary);
     _engine.state.removeListener(_onEngine);
     _engine.dispose();
