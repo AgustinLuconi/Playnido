@@ -27,6 +27,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/birds/branch.webp
     - assets/birds/cardenal/
     - assets/birds/hornero/
     - assets/birds/benteveo/

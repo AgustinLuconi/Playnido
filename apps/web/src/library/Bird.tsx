@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { birdFor, type BirdName } from '../lib/bird.ts'
 import { STILL, steadyPulse, type Pulse } from '../lib/rhythm.ts'
+import branch from '../birds/branch.webp'
 import frames from '../birds/frames.json'
 
 const files = import.meta.glob<string>('../birds/*/*.webp', {
@@ -31,19 +32,28 @@ export function Bird({
   )
 }
 
-// Las láminas que arman el movimiento: 14 poses del cuerpo; 17 giros de la cabeza por cada una de
-// las 3 aperturas del pico, y 5 más con los ojos cerrados.
-const PARTS = ['branch', 'body', 'head'] as const
+// Cada ave se arma con partes, todas en una lámina: así ninguna se guarda dos veces.
+// Las alas tienen 12 poses; la cabeza, 17 giros; el pico, esos giros en 3 aperturas; los párpados, 5.
+const WINGS = 12
+const TURNS = 17
 // Los píxeles que ocupa cada unidad del modelo.
-const PIXELS = 240
+const PIXELS = 300
 // Lo que el lienzo sobresale arriba y abajo, para que las ondas no se corten.
 const MARGIN = 80
-const BODY = { columns: 5, poses: 14 }
-const HEAD = { columns: 8, turns: 17, shut: 51 }
 
-/** El centro y el tamaño de un cuadro, en la medida del modelo. */
-type Frame = number[]
-type Sheets = Record<(typeof PARTS)[number] | 'whole', HTMLImageElement>
+/**
+ * El centro y el tamaño de una parte, en la medida del modelo. En la lámina: dónde empieza y
+ * cuántas poses hay por renglón.
+ */
+type Part = number[]
+type Frames = (typeof frames)[BirdName]
+interface Sheets {
+  moves: HTMLImageElement
+  branch: HTMLImageElement
+  whole: HTMLImageElement
+}
+// La misma para todas.
+const BRANCH: Part = [0, -1.35, 9.2, 1.7, 0, 0, 1]
 
 /**
  * El ave en grande, parada en su rama. Con cada golpe se agacha, abre el pico y levanta las alas;
@@ -70,14 +80,17 @@ export function DancingBird({
     if (!canvas || !pen) return
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     const moving = playing && !still
-    const sheets = Object.fromEntries(
-      [...PARTS, 'whole' as const].map((part) => {
-        const image = new Image()
-        image.onload = () => paint()
-        image.src = url(name, part)
-        return [part, image]
-      }),
-    ) as Sheets
+    const open = (src: string) => {
+      const image = new Image()
+      image.onload = () => paint()
+      image.src = src
+      return image
+    }
+    const sheets: Sheets = {
+      moves: open(url(name, 'moves')),
+      branch: open(branch),
+      whole: open(url(name, 'whole')),
+    }
     const paint = () => {
       const { clientWidth: width, clientHeight: height } = canvas
       const ratio = Math.min(window.devicePixelRatio, 3)
@@ -103,7 +116,7 @@ export function DancingBird({
     return () => {
       cancelAnimationFrame(frame)
       resized.disconnect()
-      for (const image of Object.values(sheets)) image.onload = null
+      sheets.moves.onload = sheets.branch.onload = sheets.whole.onload = null
     }
   }, [name, playing, pulse, tempo])
   return (
@@ -126,14 +139,14 @@ function draw(
   width: number,
   height: number,
   sheets: Sheets,
-  at: Record<(typeof PARTS)[number] | 'whole', Frame>,
+  at: Frames,
   { beat, sway, hop, waves }: Pulse,
   blinking: boolean,
 ) {
   // De la punta de la cola a la del pico: así entran las dos y queda en el medio.
-  const [bodyX = 0, , bodyWidth = 0] = at.body
-  const [headX = 0, , headWidth = 0] = at.head
-  const [tail, beak] = [bodyX - bodyWidth / 2, headX + headWidth / 2]
+  const [wingsX = 0, , wingsWidth = 0] = at.wings
+  const [beakX = 0, , beakWidth = 0] = at.beak
+  const [tail, beak] = [wingsX - wingsWidth / 2, beakX + beakWidth / 2]
   const unit = Math.min(width / Math.max(3.3, beak - tail + 0.3), (height - 2 * MARGIN) / 3.35)
   const loaded = (image: HTMLImageElement) => image.complete && image.naturalWidth > 0
   pen.imageSmoothingQuality = 'high'
@@ -160,13 +173,17 @@ function draw(
   pen.globalAlpha = 1
 
   pen.translate((-(tail + beak) / 2) * unit, 0)
-  /** Dibuja el cuadro `index` de una lámina en su lugar. */
-  const put = (image: HTMLImageElement, [x = 0, y = 0, w = 0, h = 0]: Frame, columns = 1, index = 0) => {
+  /** Dibuja la pose `index` de una parte en su lugar. */
+  const put = (
+    image: HTMLImageElement,
+    [x = 0, y = 0, w = 0, h = 0, left = 0, top = 0, columns = 1]: Part,
+    index = 0,
+  ) => {
     const [cellWidth, cellHeight] = [Math.round(w * PIXELS), Math.round(h * PIXELS)]
     pen.drawImage(
       image,
-      (index % columns) * cellWidth,
-      Math.floor(index / columns) * cellHeight,
+      left + (index % columns) * cellWidth,
+      top + Math.floor(index / columns) * cellHeight,
       cellWidth,
       cellHeight,
       (x - w / 2) * unit,
@@ -175,8 +192,8 @@ function draw(
       h * unit,
     )
   }
-  if (!PARTS.every((part) => loaded(sheets[part]))) {
-    // Mientras bajan las láminas se ve quieta.
+  if (!loaded(sheets.moves) || !loaded(sheets.branch)) {
+    // Mientras baja la lámina se ve quieta.
     if (loaded(sheets.whole)) {
       const [x = 0, y = 0, w = 0, h = 0] = at.whole
       pen.drawImage(sheets.whole, (x - w / 2) * unit, -(y + h / 2) * unit, w * unit, h * unit)
@@ -190,18 +207,26 @@ function draw(
   pen.translate(0, dip + 1.4 * unit)
   pen.rotate(0.006 * sway)
   pen.translate(0, -1.4 * unit)
-  put(sheets.branch, at.branch)
+  put(sheets.branch, BRANCH)
+  put(sheets.moves, at.legs)
   pen.restore()
 
   const squash = 0.035 * beat - 0.015 * hop
   pen.translate(0, dip - 0.13 * hop * unit + 0.8 * unit)
   pen.scale(1 + squash * 0.8, 1 - squash)
   pen.translate(0, -0.8 * unit)
-  const pose = Math.round(between(beat * 1.12, 0, 1) * (BODY.poses - 1))
-  put(sheets.body, at.body, BODY.columns, pose)
-  const turn = Math.round(between(8 + 8.8 * sway, 0, HEAD.turns - 1))
-  const open = Math.round(between(beat * 2.4, 0, 2))
-  const face = blinking && !open ? HEAD.shut + Math.round(turn / 4) : open * HEAD.turns + turn
-  put(sheets.head, at.head, HEAD.columns, face)
+  put(sheets.moves, at.body)
+  put(sheets.moves, at.wings, Math.round(between(beat * 1.12, 0, 1) * (WINGS - 1)))
+
+  // Al cantar levanta un poco la cabeza, desde el cuello.
+  const singing = between(beat * 1.2, 0, 1)
+  const [neckX = 0, neckY = 0] = at.neck
+  pen.translate(neckX * unit, -neckY * unit)
+  pen.rotate(-0.08 * singing)
+  pen.translate(-neckX * unit, neckY * unit)
+  const turn = Math.round(between(8 + 8.8 * sway, 0, TURNS - 1))
+  put(sheets.moves, at.head, turn)
+  put(sheets.moves, at.beak, Math.round(singing * 2) * TURNS + turn)
+  if (blinking) put(sheets.moves, at.lids, Math.round(turn / 4))
   pen.restore()
 }

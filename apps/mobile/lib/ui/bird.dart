@@ -81,8 +81,13 @@ class _DancingBirdState extends State<DancingBird> {
     if (name == _name) return;
     _clear();
     _name = name;
-    for (final part in const ['whole', 'branch', 'body', 'head']) {
-      final stream = AssetImage(_file(name, part)).resolve(createLocalImageConfiguration(context));
+    final files = {
+      'whole': _file(name, 'whole'),
+      'moves': _file(name, 'moves'),
+      'branch': 'assets/birds/branch.webp',
+    };
+    for (final MapEntry(key: part, value: file) in files.entries) {
+      final stream = AssetImage(file).resolve(createLocalImageConfiguration(context));
       final listener = ImageStreamListener((image, _) {
         _sheets.remove(part)?.dispose();
         _sheets[part] = image;
@@ -160,15 +165,13 @@ class _BirdPainter extends CustomPainter {
   final bool still;
   final Color ink;
 
-  // Las láminas que arman el movimiento: 14 poses del cuerpo; 17 giros de la cabeza por cada una de
-  // las 3 aperturas del pico, y 5 más con los ojos cerrados.
-  // Los píxeles que ocupa cada unidad del modelo.
-  static const _pixels = 240;
-  static const _bodyColumns = 5;
-  static const _poses = 14;
-  static const _headColumns = 8;
+  // Cada ave se arma con partes, todas en una lámina: así ninguna se guarda dos veces.
+  // Las alas tienen 12 poses; la cabeza, 17 giros; el pico, esos giros en 3 aperturas; los
+  // párpados, 5.
+  static const _wings = 12;
   static const _turns = 17;
-  static const _shut = 51;
+  // Los píxeles que ocupa cada unidad del modelo.
+  static const _pixels = 300;
 
   static final _paint = Paint()..filterQuality = FilterQuality.medium;
 
@@ -180,8 +183,8 @@ class _BirdPainter extends CustomPainter {
         ? Rhythm.still
         : this.beat?.call() ?? Rhythm.steady(now, lap / 2);
     // De la punta de la cola a la del pico: así entran las dos y queda en el medio.
-    final tail = frames.body.x - frames.body.width / 2;
-    final beak = frames.head.x + frames.head.width / 2;
+    final tail = frames.wings.x - frames.wings.width / 2;
+    final beak = frames.beak.x + frames.beak.width / 2;
     final unit = min(size.width / max(3.3, beak - tail + 0.3), size.height / 3.35);
     canvas
       ..save()
@@ -202,14 +205,15 @@ class _BirdPainter extends CustomPainter {
     canvas.translate(-(tail + beak) / 2 * unit, 0);
     final whole = sheets['whole'];
     final branch = sheets['branch'];
-    final body = sheets['body'];
-    final head = sheets['head'];
-    if (branch == null || body == null || head == null) {
-      // Mientras se abren las láminas se ve quieta.
+    final moves = sheets['moves'];
+    if (branch == null || moves == null) {
+      // Mientras se abre la lámina se ve quieta.
       if (whole != null) _put(canvas, whole, frames.whole, unit, cell: _all(whole));
       canvas.restore();
       return;
     }
+    void put(BirdPart part, [int pose = 0]) =>
+        _put(canvas, moves, _frame(part), unit, cell: _cell(part, pose));
     // La rama se dobla con el golpe.
     final dip = 0.07 * beat * unit;
     canvas
@@ -217,7 +221,8 @@ class _BirdPainter extends CustomPainter {
       ..translate(0, dip + 1.4 * unit)
       ..rotate(0.006 * sway)
       ..translate(0, -1.4 * unit);
-    _put(canvas, branch, frames.branch, unit, cell: _all(branch));
+    _put(canvas, branch, birdBranch, unit, cell: _all(branch));
+    put(frames.legs);
     canvas.restore();
 
     final squash = 0.035 * beat - 0.015 * hop;
@@ -225,24 +230,40 @@ class _BirdPainter extends CustomPainter {
       ..translate(0, dip - 0.13 * hop * unit + 0.8 * unit)
       ..scale(1 + squash * 0.8, 1 - squash)
       ..translate(0, -0.8 * unit);
-    final pose = ((beat * 1.12).clamp(0, 1) * (_poses - 1)).round();
-    _put(canvas, body, frames.body, unit, cell: _cell(frames.body, _bodyColumns, pose));
+    put(frames.body);
+    put(frames.wings, ((beat * 1.12).clamp(0, 1) * (_wings - 1)).round());
+
+    // Al cantar levanta un poco la cabeza, desde el cuello.
+    final singing = (beat * 1.2).clamp(0.0, 1.0);
+    final neck = Offset(frames.neck.x, -frames.neck.y) * unit;
+    canvas
+      ..translate(neck.dx, neck.dy)
+      ..rotate(-0.08 * singing)
+      ..translate(-neck.dx, -neck.dy);
     final turn = (8 + 8.8 * sway).clamp(0, _turns - 1).round();
-    final open = (beat * 2.4).clamp(0, 2).round();
-    final blinking = !still && time.isAnimating && now % 4.3 > 4.17 && open == 0;
-    final face = blinking ? _shut + (turn / 4).round() : open * _turns + turn;
-    _put(canvas, head, frames.head, unit, cell: _cell(frames.head, _headColumns, face));
+    put(frames.head, turn);
+    put(frames.beak, (singing * 2).round() * _turns + turn);
+    final blinking = !still && time.isAnimating && now % 4.3 > 4.17;
+    if (blinking) put(frames.lids, (turn / 4).round());
     canvas.restore();
   }
 
   static Rect _all(ui.Image image) =>
       Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
 
-  /// El cuadro [index] de una lámina.
-  static Rect _cell(BirdFrame frame, int columns, int index) {
-    final width = (frame.width * _pixels).roundToDouble();
-    final height = (frame.height * _pixels).roundToDouble();
-    return Rect.fromLTWH(index % columns * width, index ~/ columns * height, width, height);
+  static BirdFrame _frame(BirdPart part) =>
+      (x: part.x, y: part.y, width: part.width, height: part.height);
+
+  /// Dónde está la pose [index] de una parte en la lámina.
+  static Rect _cell(BirdPart part, int index) {
+    final width = (part.width * _pixels).roundToDouble();
+    final height = (part.height * _pixels).roundToDouble();
+    return Rect.fromLTWH(
+      part.left + index % part.columns * width,
+      part.top + index ~/ part.columns * height,
+      width,
+      height,
+    );
   }
 
   static void _put(
