@@ -38,7 +38,10 @@ class Covers {
     if (found != null) return SynchronousFuture(found);
     if (missing(item)) return SynchronousFuture(null);
     final name = _name(item)!;
-    return _loading[name] ??= _load(item, name).whenComplete(() => _loading.remove(name));
+    // Con llaves: si devolviera lo que saca, se esperaría a sí mismo y no terminaría nunca.
+    return _loading[name] ??= _load(item, name).whenComplete(() {
+      _loading.remove(name);
+    });
   }
 
   Future<File?> _load(Media item, String name) async {
