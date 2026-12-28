@@ -145,11 +145,8 @@ class Api {
       _request('PATCH', '/media/$id', {'title': title, 'artist': artist, 'album': album});
 
   /// Con null la saca.
-  Future<void> setCover(String id, List<int>? jpeg) => _send(
-    jpeg == null ? 'DELETE' : 'PUT',
-    server.resolve('/api/media/$id/cover'),
-    file: jpeg,
-  );
+  Future<void> setCover(String id, List<int>? jpeg) =>
+      _send(jpeg == null ? 'DELETE' : 'PUT', server.resolve('/api/media/$id/cover'), file: jpeg);
 
   Future<void> setFavorite(String id, bool favorite) =>
       _request(favorite ? 'PUT' : 'DELETE', '/media/$id/favorite');
