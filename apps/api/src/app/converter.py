@@ -289,6 +289,36 @@ def extract_cover(source: Path, folder: Path, settings: Settings, *, at: float =
     return target if target.is_file() else None
 
 
+# Cómo empieza cada formato de imagen que se acepta, y con qué lo lee FFmpeg.
+_IMAGES = {b"\xff\xd8\xff": "jpeg_pipe", b"\x89PNG\r\n\x1a\n": "png_pipe", b"RIFF": "webp_pipe"}
+
+
+def make_cover(image: bytes, folder: Path, settings: Settings) -> Path:
+    """Una tapa a partir de la imagen que eligió la persona. Siempre queda en JPEG y chica."""
+    kind = next((reader for start, reader in _IMAGES.items() if image.startswith(start)), None)
+    if kind is None:
+        raise ConversionError("Esa imagen no se puede usar. Probá con una JPG, PNG o WEBP.")
+    source, target = folder / "imagen", folder / "cover.jpg"
+    source.write_bytes(image)
+    # Lo transparente queda sobre blanco, que en JPEG si no sale negro.
+    scale = (
+        "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease,format=rgba,"
+        "split[a][b];[a]drawbox=c=white:replace=1:t=fill[c];[c][b]overlay=format=auto"
+    )
+    quick = settings.model_copy(update={"audio_timeout_seconds": 30})
+    try:
+        _run(
+            [settings.ffmpeg_path, "-v", "error", "-nostdin", "-y"]
+            + ["-protocol_whitelist", "file", "-max_pixels", "60000000"]
+            + ["-f", kind, "-i", f"file:{source}", "-frames:v", "1"]
+            + ["-filter_complex", scale, "-q:v", "3", str(target)],
+            quick,
+        )
+    except ConversionError as error:
+        raise ConversionError("No pudimos leer la imagen. Puede estar dañada.") from error
+    return target
+
+
 def read_levels(source: Path, rate: int, settings: Settings) -> list[array[float]]:
     """Cuánto suenan los graves, los medios y los agudos, `rate` veces por segundo."""
     # Con el valor absoluto suavizado queda el volumen de cada parte.

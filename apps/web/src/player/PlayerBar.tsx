@@ -9,11 +9,13 @@ import { fill, PlayButton, Seek } from './controls.tsx'
 import { NowPlaying } from './NowPlaying.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 import { QueueDialog } from './QueueDialog.tsx'
+import { SleepDialog } from './SleepDialog.tsx'
 
 /** La barra de abajo. Al tocar lo que suena se abre grande: la música acá, el video en su lugar. */
 export function PlayerBar() {
   const player = usePlayer()
   const [showQueue, setShowQueue] = useState(false)
+  const [showSleep, setShowSleep] = useState(false)
   const [large, setLarge] = useState(false)
   const [showLyrics, setShowLyrics] = useState(false)
   const shrink = useCallback(() => setLarge(false), [])
@@ -24,7 +26,17 @@ export function PlayerBar() {
   useBackToClose('sonando', isLarge, shrink)
   if (!current) return null
 
-  const queue = showQueue && <QueueDialog onClose={() => setShowQueue(false)} />
+  const queue = showQueue ? (
+    <QueueDialog
+      onClose={() => setShowQueue(false)}
+      onSleep={() => {
+        setShowQueue(false)
+        setShowSleep(true)
+      }}
+    />
+  ) : (
+    showSleep && <SleepDialog onClose={() => setShowSleep(false)} />
+  )
   if (isLarge) {
     return (
       <>
@@ -33,6 +45,7 @@ export function PlayerBar() {
           showLyrics={showLyrics}
           onLyrics={setShowLyrics}
           onQueue={() => setShowQueue(true)}
+          onSleep={() => setShowSleep(true)}
           onClose={shrink}
         />
         {queue}

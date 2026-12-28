@@ -6,14 +6,18 @@ import type { Pulse } from '../lib/rhythm.ts'
 import { Bird, DancingBird } from './Bird.tsx'
 
 // El enlace firmado de la tapa cambia en cada consulta: se guarda el primero para no
-// volver a bajar la imagen todo el tiempo.
+// volver a bajar la imagen todo el tiempo. Si la cambian, cambia el nombre del archivo.
 const covers = new Map<string, { url: string; until: number }>()
 const FIVE_HOURS = 5 * 3600 * 1000
+
+const fileOf = (url: string) => url.split('?')[0]
 
 function coverUrl(item: MediaItem): string | null {
   if (!item.cover_url) return null
   const saved = covers.get(item.id)
-  if (saved && saved.until > Date.now()) return saved.url
+  if (saved && saved.until > Date.now() && fileOf(saved.url) === fileOf(item.cover_url)) {
+    return saved.url
+  }
   covers.set(item.id, { url: item.cover_url, until: Date.now() + FIVE_HOURS })
   return item.cover_url
 }

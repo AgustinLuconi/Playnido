@@ -195,7 +195,9 @@ def _convert(
     item.lyrics = item.lyrics or info.lyrics
     item.rhythm = beats
     item.duration_seconds = info.duration
-    item.cover_key = cover_key
+    # Lo mismo con la tapa: la que eligió queda, y la del archivo no hace falta.
+    spare = cover_key if item.cover_key else None
+    item.cover_key = item.cover_key or cover_key
     item.renditions = renditions
     item.status = MediaStatus.READY
     item.progress = 100
@@ -205,7 +207,7 @@ def _convert(
     job.status = JobStatus.DONE
     job.error = None
     db.commit()
-    storage.delete(source_key)
+    storage.delete(source_key, *([spare] if spare else []))
 
 
 def _fail(db: Session, job_id: uuid.UUID, message: str, detail: str) -> None:

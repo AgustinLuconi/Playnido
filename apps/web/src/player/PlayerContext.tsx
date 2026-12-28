@@ -26,6 +26,7 @@ import {
 } from './queue.ts'
 import { remembersPosition, startPosition } from './resume.ts'
 import { AUTO, MediaSource, type Quality } from './source.ts'
+import { useSleep, type Sleep } from './useSleep.ts'
 
 interface Player {
   signedIn: boolean
@@ -54,6 +55,10 @@ interface Player {
   /** Si al terminar la cola sigue con cosas parecidas. */
   autoplay: boolean
   setAutoplay: (autoplay: boolean) => void
+  /** Cuándo se apaga sola. */
+  sleep: Sleep
+  /** En cuántos minutos, o al terminar lo que suena. */
+  setSleep: (minutes: number | 'end' | null) => void
   /** Reproduce `list` empezando por `item`. Sin `item`, desde el principio (o al azar). */
   play: (list: MediaItem[], item?: MediaItem, shuffled?: boolean) => void
   playEntry: (key: number) => void
@@ -128,6 +133,7 @@ export function PlayerProvider({
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState(0)
   const [volume, setVolumeState] = useState(savedVolume)
+  const { sleep, setSleep } = useSleep(mediaRef, volume)
   const [error, setError] = useState<string | null>(null)
   const [audioOnly, setAudioOnlyState] = useState(false)
   const [canAudioOnly, setCanAudioOnly] = useState(false)
@@ -351,6 +357,10 @@ export function PlayerProvider({
 
   const onEnded = () => {
     count()
+    if (sleep === 'end') {
+      setSleep(null)
+      return
+    }
     if (repeat === 'one' || (repeat === 'all' && queue.entries.length === 1)) {
       listenedRef.current = { seconds: 0, last: 0, counted: false }
       seek(0)
@@ -420,6 +430,7 @@ export function PlayerProvider({
   const artist = current?.artist
   const album = current?.album
   const artwork = current?.cover_url
+  const artworkFile = artwork?.split('?')[0]
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
     navigator.mediaSession.metadata = title
@@ -430,9 +441,9 @@ export function PlayerProvider({
           artwork: artwork ? [{ src: new URL(artwork, location.href).href }] : [],
         })
       : null
-    // El enlace de la tapa cambia en cada consulta; alcanza con el que había al empezar.
+    // El enlace de la tapa cambia en cada consulta; solo importa si es otro archivo.
     // oxlint-disable-next-line react/exhaustive-deps
-  }, [currentId, title, artist, album])
+  }, [currentId, title, artist, album, artworkFile])
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return
@@ -474,6 +485,8 @@ export function PlayerProvider({
     repeat,
     autoplay,
     setAutoplay,
+    sleep,
+    setSleep,
     play,
     playEntry,
     enqueue,

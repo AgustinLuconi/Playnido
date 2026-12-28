@@ -3,6 +3,7 @@ import {
   ListMusic,
   MicVocal,
   MonitorPlay,
+  Moon,
   Repeat,
   Repeat1,
   Shuffle,
@@ -20,6 +21,7 @@ import { LyricsPanel } from './LyricsPanel.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 import { NEXT_MODE, REPEAT_LABEL } from './queue.ts'
 import { useRhythm } from './useRhythm.ts'
+import { useMinutesLeft } from './useSleep.ts'
 
 /** Lo que suena, a pantalla completa y con los colores de su tapa o de su ave. */
 export function NowPlaying({
@@ -27,17 +29,20 @@ export function NowPlaying({
   showLyrics,
   onLyrics,
   onQueue,
+  onSleep,
   onClose,
 }: {
   item: MediaItem
   showLyrics: boolean
   onLyrics: (show: boolean) => void
   onQueue: () => void
+  onSleep: () => void
   onClose: () => void
 }) {
   const player = usePlayer()
   const ref = useRef<HTMLElement>(null)
   const pulse = useRhythm(ref, item)
+  const minutesLeft = useMinutesLeft(player.sleep)
   const lyrics = showLyrics && item.has_lyrics
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat
   useEffect(() => {
@@ -181,6 +186,20 @@ export function NowPlaying({
                   Letra
                 </button>
               )}
+              <button
+                type="button"
+                className="btn-quiet px-4"
+                aria-label="Temporizador"
+                aria-pressed={player.sleep !== null}
+                onClick={onSleep}
+              >
+                <Moon className="size-5" aria-hidden="true" />
+                {minutesLeft !== null
+                  ? `${minutesLeft} min`
+                  : player.sleep === 'end'
+                    ? 'Al terminar'
+                    : 'Dormir'}
+              </button>
               <button type="button" className="btn-quiet px-4" onClick={onQueue}>
                 <ListMusic className="size-5" aria-hidden="true" />
                 Cola

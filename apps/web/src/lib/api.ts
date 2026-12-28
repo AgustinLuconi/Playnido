@@ -157,11 +157,15 @@ const UNKNOWN = 'Algo falló de nuestro lado. Probá de nuevo en un rato.'
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
+  const isFile = body instanceof Blob
   try {
     response = await fetch(`/api${path}`, {
       method,
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers:
+        body === undefined
+          ? {}
+          : { 'Content-Type': isFile ? body.type : 'application/json' },
+      body: body === undefined || isFile ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, OFFLINE)
@@ -214,6 +218,11 @@ export const api = {
   edit: (id: string, data: { title: string; artist: string; album: string }) =>
     request<void>('PATCH', `/media/${id}`, data),
   remove: (id: string) => request<void>('DELETE', `/media/${id}`),
+  /** Con `null` la saca. */
+  setCover: (id: string, image: Blob | null) =>
+    image
+      ? request<void>('PUT', `/media/${id}/cover`, image)
+      : request<void>('DELETE', `/media/${id}/cover`),
   setFavorite: (id: string, favorite: boolean) =>
     request<void>(favorite ? 'PUT' : 'DELETE', `/media/${id}/favorite`),
   addPlay: (id: string) => request<void>('POST', `/media/${id}/plays`),

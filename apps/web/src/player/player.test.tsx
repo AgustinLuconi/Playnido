@@ -260,3 +260,46 @@ it('al llegar a lo último sigue con cosas parecidas, salvo que se apague', asyn
   expect(localStorage.getItem('seguir')).toBe('no')
   related.mockRestore()
 })
+
+it('el temporizador baja el volumen, apaga y deja todo como estaba', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause')
+  const Sleep = () => {
+    const player = usePlayer()
+    return (
+      <>
+        <button onClick={() => player.setSleep(15)}>quince</button>
+        <button onClick={() => player.setSleep('end')}>al terminar</button>
+        <output>{String(player.sleep !== null)}</output>
+      </>
+    )
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PlayerProvider items={items}>
+        <Buttons />
+        <Sleep />
+      </PlayerProvider>
+    </QueryClientProvider>,
+  )
+  await click('a')
+  await click('quince')
+  pause.mockClear()
+  await act(async () => vi.advanceTimersByTime(14 * 60_000))
+  expect(audio().volume).toBe(1)
+  await act(async () => vi.advanceTimersByTime(55_000))
+  expect(audio().volume).toBeLessThan(0.6)
+  expect(pause).not.toHaveBeenCalled()
+  await act(async () => vi.advanceTimersByTime(6_000))
+  expect(pause).toHaveBeenCalledOnce()
+  expect(audio().volume).toBe(1)
+  expect(screen.getByText('false')).toBeInTheDocument()
+  vi.useRealTimers()
+
+  await click('al terminar')
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toContain('/archivo/a')
+  // Fue por esa vez: después sigue como siempre.
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toContain('/archivo/c')
+})

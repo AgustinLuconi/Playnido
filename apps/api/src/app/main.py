@@ -300,6 +300,39 @@ def edit_media(body: MediaPatch, item: OwnedItem, db: Db) -> None:
     db.commit()
 
 
+async def read_image(request: Request, config: Config) -> bytes:
+    """El archivo tal cual, sin pasarse del límite aunque no diga cuánto pesa."""
+    image = bytearray()
+    async for part in request.stream():
+        image += part
+        if len(image) > config.max_cover_mb * library.MB:
+            raise HTTPException(413, f"La imagen supera los {config.max_cover_mb} MB.")
+    if not image:
+        raise HTTPException(400, "No llegó ninguna imagen. Probá de nuevo.")
+    return bytes(image)
+
+
+@app.put("/api/media/{item_id}/cover", status_code=204)
+def set_cover(
+    image: Annotated[bytes, Depends(read_image)],
+    item: OwnedItem,
+    db: Db,
+    storage: Files,
+    config: Config,
+    user: CurrentUser,
+) -> None:
+    limit(db, "tapa", str(user.id), config.max_covers_per_hour)
+    try:
+        library.set_cover(db, storage, config, item, image)
+    except library.LibraryError as error:
+        raise HTTPException(400, str(error)) from error
+
+
+@app.delete("/api/media/{item_id}/cover", status_code=204)
+def remove_cover(item: OwnedItem, db: Db, storage: Files, config: Config) -> None:
+    library.set_cover(db, storage, config, item, b"")
+
+
 @app.get("/api/media/{item_id}/lyrics")
 def get_lyrics(item: Viewable) -> LyricsOut:
     if item.lyrics is None:

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import secrets
+import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import InvalidRequestError
 from sqlalchemy.orm import Session, selectinload
 
 from app.config import Settings
+from app.converter import ConversionError, make_cover
 from app.models import (
     Favorite,
     Job,
@@ -219,6 +223,33 @@ def history(db: Session, user: User) -> list[tuple[uuid.UUID, datetime]]:
 def clear_history(db: Session, user: User) -> None:
     db.execute(delete(Play).where(Play.user_id == user.id))
     db.commit()
+
+
+def set_cover(
+    db: Session, storage: Storage, settings: Settings, item: MediaItem, image: bytes
+) -> None:
+    """Cambia la tapa. Con `image` vacío la saca."""
+    key = None
+    if image:
+        with tempfile.TemporaryDirectory(prefix="tapa-") as folder:
+            try:
+                cover = make_cover(image, Path(folder), settings)
+            except ConversionError as error:
+                raise LibraryError(str(error)) from error
+            # Otro nombre cada vez: así nadie se queda con la anterior guardada.
+            key = f"{item.id}/cover-{secrets.token_hex(4)}.jpg"
+            storage.save(key, cover, "image/jpeg")
+    try:
+        db.refresh(item, with_for_update=True)
+    except InvalidRequestError:  # Lo borraron mientras tanto.
+        db.rollback()
+        if key:
+            storage.delete(key)
+        return
+    before, item.cover_key = item.cover_key, key
+    db.commit()
+    if before:
+        storage.delete(before)
 
 
 def delete_item(db: Session, storage: Storage, item: MediaItem) -> None:

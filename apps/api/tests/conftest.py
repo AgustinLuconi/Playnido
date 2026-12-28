@@ -154,3 +154,16 @@ def make_video(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., Path]:
         return path
 
     return _make
+
+
+@pytest.fixture(scope="session")
+def make_image(tmp_path_factory: pytest.TempPathFactory) -> Callable[..., bytes]:
+    folder = tmp_path_factory.mktemp("imagenes")
+
+    def _make(kind: str, *, color: str = "red") -> bytes:
+        path = folder / f"{color}.{kind}"
+        source = ["-f", "lavfi", "-i", f"color=c={color}:s=900x700:d=1", "-frames:v", "1"]
+        subprocess.run(["ffmpeg", "-v", "error", "-y", *source, str(path)], check=True)
+        return path.read_bytes()
+
+    return _make

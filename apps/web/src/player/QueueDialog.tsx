@@ -1,10 +1,16 @@
-import { ArrowUp, Repeat, Repeat1, Shuffle, X } from 'lucide-react'
+import { ArrowUp, Moon, Repeat, Repeat1, Shuffle, X } from 'lucide-react'
 import { Cover } from '../library/Cover.tsx'
 import { Dialog } from '../library/Dialog.tsx'
 import { usePlayer } from './PlayerContext.tsx'
 import { NEXT_MODE, REPEAT_LABEL } from './queue.ts'
 
-export function QueueDialog({ onClose }: { onClose: () => void }) {
+export function QueueDialog({
+  onClose,
+  onSleep,
+}: {
+  onClose: () => void
+  onSleep: () => void
+}) {
   const player = usePlayer()
   const RepeatIcon = player.repeat === 'one' ? Repeat1 : Repeat
   const toggleStyle = (on: boolean) => `btn px-4 ${on ? 'bg-teal text-on-teal' : 'bg-line'}`
@@ -28,6 +34,10 @@ export function QueueDialog({ onClose }: { onClose: () => void }) {
         >
           <RepeatIcon className="size-4" aria-hidden="true" />
           {REPEAT_LABEL[player.repeat]}
+        </button>
+        <button type="button" className={toggleStyle(player.sleep !== null)} onClick={onSleep}>
+          <Moon className="size-4" aria-hidden="true" />
+          Temporizador
         </button>
       </div>
 
