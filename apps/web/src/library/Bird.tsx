@@ -194,6 +194,7 @@ function draw(
   }
   if (!loaded(sheets.moves) || !loaded(sheets.branch)) {
     // Mientras baja la lámina se ve quieta.
+    if (loaded(sheets.branch)) put(sheets.branch, BRANCH)
     if (loaded(sheets.whole)) {
       const [x = 0, y = 0, w = 0, h = 0] = at.whole
       pen.drawImage(sheets.whole, (x - w / 2) * unit, -(y + h / 2) * unit, w * unit, h * unit)

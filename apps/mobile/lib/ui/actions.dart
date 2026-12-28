@@ -63,80 +63,83 @@ Future<void> showItemMenu(
       },
     );
     final download = account.downloads.state(item.id);
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: SizedBox.square(
-              dimension: 48,
-              child: Cover(item: item, covers: account.covers),
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: SizedBox.square(
+                dimension: 48,
+                child: Cover(item: item, covers: account.covers),
+              ),
+              title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: item.artist == null ? null : Text(item.artist!),
             ),
-            title: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-            subtitle: item.artist == null ? null : Text(item.artist!),
-          ),
-          option(Icons.playlist_play, 'Que suene después', () async {
-            await account.player.enqueue(item, next: true);
-          }),
-          option(Icons.queue_music, 'Agregar al final de la cola', () async {
-            await account.player.enqueue(item, next: false);
-          }),
-          option(
-            item.favorite ? Icons.favorite : Icons.favorite_border,
-            item.favorite ? 'Sacar de favoritos' : 'Agregar a favoritos',
-            () => account.library.setFavorite(item, !item.favorite),
-          ),
-          option(
-            Icons.playlist_add,
-            'Agregar a una lista',
-            () => showAddToPlaylist(context, account, item),
-          ),
-          if (playlist != null)
+            option(Icons.playlist_play, 'Que suene después', () async {
+              await account.player.enqueue(item, next: true);
+            }),
+            option(Icons.queue_music, 'Agregar al final de la cola', () async {
+              await account.player.enqueue(item, next: false);
+            }),
             option(
-              Icons.playlist_remove,
-              'Sacar de esta lista',
-              () => account.library.removeFromPlaylist(playlist, item),
+              item.favorite ? Icons.favorite : Icons.favorite_border,
+              item.favorite ? 'Sacar de favoritos' : 'Agregar a favoritos',
+              () => account.library.setFavorite(item, !item.favorite),
             ),
-          switch (download) {
-            null => option(Icons.download, 'Descargar', () => _download(context, account, item)),
-            DownloadState.downloading => option(
-              Icons.close,
-              'Cancelar la descarga',
-              () => account.downloads.remove(item.id),
-            ),
-            DownloadState.ready => option(
-              Icons.delete_outline,
-              'Borrar la descarga',
-              () => account.downloads.remove(item.id),
-            ),
-            DownloadState.failed => option(
-              Icons.refresh,
-              'Reintentar la descarga',
-              () => account.downloads.add(item),
-            ),
-          },
-          if (item.mine)
             option(
-              Icons.edit_outlined,
-              'Editar datos e imagen',
-              () => showEdit(context, account, item),
+              Icons.playlist_add,
+              'Agregar a una lista',
+              () => showAddToPlaylist(context, account, item),
             ),
-          if (item.channel case final channel? when !item.mine)
-            option(
-              Icons.account_circle_outlined,
-              'Ver el canal de ${channel.name}',
-              () => openChannel(context, account, channel),
-            ),
-          if (!item.mine) ...[
-            option(
-              Icons.info_outline,
-              'Detalles y licencia',
-              () => showDetails(context, account, item),
-            ),
-            option(Icons.flag_outlined, 'Denunciar', () => showReport(context, account, item)),
+            if (playlist != null)
+              option(
+                Icons.playlist_remove,
+                'Sacar de esta lista',
+                () => account.library.removeFromPlaylist(playlist, item),
+              ),
+            switch (download) {
+              null => option(Icons.download, 'Descargar', () => _download(context, account, item)),
+              DownloadState.downloading => option(
+                Icons.close,
+                'Cancelar la descarga',
+                () => account.downloads.remove(item.id),
+              ),
+              DownloadState.ready => option(
+                Icons.delete_outline,
+                'Borrar la descarga',
+                () => account.downloads.remove(item.id),
+              ),
+              DownloadState.failed => option(
+                Icons.refresh,
+                'Reintentar la descarga',
+                () => account.downloads.add(item),
+              ),
+            },
+            if (item.mine)
+              option(
+                Icons.edit_outlined,
+                'Editar datos e imagen',
+                () => showEdit(context, account, item),
+              ),
+            if (item.channel case final channel? when !item.mine)
+              option(
+                Icons.account_circle_outlined,
+                'Ver el canal de ${channel.name}',
+                () => openChannel(context, account, channel),
+              ),
+            if (!item.mine) ...[
+              option(
+                Icons.info_outline,
+                'Detalles y licencia',
+                () => showDetails(context, account, item),
+              ),
+              option(Icons.flag_outlined, 'Denunciar', () => showReport(context, account, item)),
+            ],
+            const SizedBox(height: 8),
           ],
-          const SizedBox(height: 8),
-        ],
+        ),
       ),
     );
   },

@@ -349,50 +349,53 @@ Future<void> showDetails(BuildContext context, Account account, Media item) =>
       builder: (sheet) {
         final license = _licenses[item.license];
         final link = account.api.resolve('/ver/${item.id}').toString();
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  SizedBox.square(
-                    dimension: 56,
-                    child: Cover(item: item, covers: account.covers),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      item.title,
-                      style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 56,
+                      child: Cover(item: item, covers: account.covers),
                     ),
-                  ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
+                ),
+                if (item.description case final description?) ...[
+                  const SizedBox(height: 14),
+                  SelectableText(description, style: const TextStyle(fontSize: 17)),
                 ],
-              ),
-              if (item.description case final description?) ...[
                 const SizedBox(height: 14),
-                SelectableText(description, style: const TextStyle(fontSize: 17)),
+                SelectableText(
+                  license == null
+                      ? 'Lo publicó quien tiene los derechos.'
+                      : 'De ${item.licenseAuthor}, con licencia $license. '
+                            'Lo convertimos para poder reproducirlo acá.'
+                            '${item.licenseUrl == null ? '' : '\nOriginal: ${item.licenseUrl}'}',
+                  style: TextStyle(fontSize: 16, color: context.palette.soft),
+                ),
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: link));
+                    if (sheet.mounted) Navigator.pop(sheet);
+                    if (context.mounted) say(context, 'Enlace copiado');
+                  },
+                  icon: const Icon(Icons.link),
+                  label: const Text('Copiar enlace'),
+                ),
               ],
-              const SizedBox(height: 14),
-              SelectableText(
-                license == null
-                    ? 'Lo publicó quien tiene los derechos.'
-                    : 'De ${item.licenseAuthor}, con licencia $license. '
-                          'Lo convertimos para poder reproducirlo acá.'
-                          '${item.licenseUrl == null ? '' : '\nOriginal: ${item.licenseUrl}'}',
-                style: TextStyle(fontSize: 16, color: context.palette.soft),
-              ),
-              const SizedBox(height: 10),
-              TextButton.icon(
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: link));
-                  if (sheet.mounted) Navigator.pop(sheet);
-                  if (context.mounted) say(context, 'Enlace copiado');
-                },
-                icon: const Icon(Icons.link),
-                label: const Text('Copiar enlace'),
-              ),
-            ],
+            ),
           ),
         );
       },

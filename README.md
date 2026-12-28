@@ -39,6 +39,12 @@ La lista está en `apps/api/src/app/catalogo.json`. Al importar se lee la licenc
 - **Seguir con parecidos:** al terminar la cola se agregan cosas del mismo artista, disco o canal. Se apaga desde la cola.
 - **Letras:** salen del archivo si ya las trae, o las carga quien lo subió como texto o `.lrc`. Con tiempos, acompañan a la música. No se buscan en otros sitios, porque las letras también tienen derechos.
 
+## Lo propio
+
+- **Imagen:** la de cada tema o video sale del archivo. Se puede cambiar por otra, o sacarla, desde su menú en la web y en la app. El servidor la guarda en JPEG de hasta 640 píxeles.
+- **Datos:** título, artista y álbum se corrigen desde el mismo menú.
+- **Temporizador:** en "sonando", para que la música se apague sola en un rato o al terminar el tema.
+
 ## La app Android
 
 El instalador (APK) sale de cada corrida de GitHub Actions, en los archivos adjuntos de **App Android**. Sirve para casi cualquier teléfono desde Android 7, y Android pide permiso para instalarlo porque no viene de una tienda.

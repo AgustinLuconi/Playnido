@@ -94,70 +94,73 @@ class _EditSheetState extends State<_EditSheet> {
     final item = widget.item;
     final picture = _picture;
     final hasPicture = picture != null || (item.coverUrl != null && !_removed);
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
-        children: [
-          Text(
-            item.isVideo ? 'Editar video' : 'Editar tema',
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-          ),
-          Row(
-            spacing: 16,
-            children: [
-              SizedBox.square(
-                dimension: 112,
-                child: picture == null
-                    ? Cover(
-                        item: _removed ? item.withoutCover() : item,
-                        covers: widget.account.covers,
-                      )
-                    : ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: Image.memory(
-                          picture,
-                          fit: BoxFit.cover,
-                          semanticLabel: 'La imagen elegida',
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Text(
+              item.isVideo ? 'Editar video' : 'Editar tema',
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+            ),
+            Row(
+              spacing: 16,
+              children: [
+                SizedBox.square(
+                  dimension: 112,
+                  child: picture == null
+                      ? Cover(
+                          item: _removed ? item.withoutCover() : item,
+                          covers: widget.account.covers,
+                        )
+                      : ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: Image.memory(
+                            picture,
+                            fit: BoxFit.cover,
+                            semanticLabel: 'La imagen elegida',
+                          ),
                         ),
-                      ),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextButton.icon(
-                      onPressed: _saving ? null : () => unawaited(_pick()),
-                      icon: const Icon(Icons.add_photo_alternate_outlined),
-                      label: const Text('Cambiar imagen'),
-                    ),
-                    if (hasPicture)
-                      TextButton.icon(
-                        style: TextButton.styleFrom(foregroundColor: context.palette.alert),
-                        onPressed: _saving
-                            ? null
-                            : () => setState(() {
-                                _picture = null;
-                                _removed = item.coverUrl != null;
-                              }),
-                        icon: const Icon(Icons.close),
-                        label: const Text('Quitar imagen'),
-                      ),
-                  ],
                 ),
-              ),
-            ],
-          ),
-          _field(_title, 'Título'),
-          _field(_artist, item.isVideo ? 'Canal o autor' : 'Artista'),
-          if (!item.isVideo) _field(_album, 'Álbum'),
-          if (_error != null) Text(_error!, style: TextStyle(color: context.palette.alert)),
-          FilledButton(
-            onPressed: _saving ? null : () => unawaited(_save()),
-            child: Text(_saving ? 'Guardando…' : 'Guardar'),
-          ),
-        ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      TextButton.icon(
+                        onPressed: _saving ? null : () => unawaited(_pick()),
+                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        label: const Text('Cambiar imagen'),
+                      ),
+                      if (hasPicture)
+                        TextButton.icon(
+                          style: TextButton.styleFrom(foregroundColor: context.palette.alert),
+                          onPressed: _saving
+                              ? null
+                              : () => setState(() {
+                                  _picture = null;
+                                  _removed = item.coverUrl != null;
+                                }),
+                          icon: const Icon(Icons.close),
+                          label: const Text('Quitar imagen'),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            _field(_title, 'Título'),
+            _field(_artist, item.isVideo ? 'Canal o autor' : 'Artista'),
+            if (!item.isVideo) _field(_album, 'Álbum'),
+            if (_error != null) Text(_error!, style: TextStyle(color: context.palette.alert)),
+            FilledButton(
+              onPressed: _saving ? null : () => unawaited(_save()),
+              child: Text(_saving ? 'Guardando…' : 'Guardar'),
+            ),
+          ],
+        ),
       ),
     );
   }

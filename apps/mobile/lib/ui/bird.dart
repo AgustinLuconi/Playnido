@@ -208,6 +208,7 @@ class _BirdPainter extends CustomPainter {
     final moves = sheets['moves'];
     if (branch == null || moves == null) {
       // Mientras se abre la lámina se ve quieta.
+      if (branch != null) _put(canvas, branch, birdBranch, unit, cell: _all(branch));
       if (whole != null) _put(canvas, whole, frames.whole, unit, cell: _all(whole));
       canvas.restore();
       return;

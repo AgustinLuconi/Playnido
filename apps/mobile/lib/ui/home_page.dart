@@ -123,28 +123,31 @@ class _HomePageState extends State<HomePage> {
       context: context,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (sheet) => Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            leading: _AccountBird(user: account.user.value, size: 52),
-            title: Text(
-              account.user.value.name,
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: _AccountBird(user: account.user.value, size: 52),
+              title: Text(
+                account.user.value.name,
+                style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(account.user.value.email),
             ),
-            subtitle: Text(account.user.value.email),
-          ),
-          const SizedBox(height: 8),
-          ListTile(
-            leading: const Icon(Icons.logout),
-            title: const Text('Cerrar sesión'),
-            onTap: () {
-              Navigator.pop(sheet);
-              unawaited(_logout());
-            },
-          ),
-          const SizedBox(height: 12),
-        ],
+            const SizedBox(height: 8),
+            ListTile(
+              leading: const Icon(Icons.logout),
+              title: const Text('Cerrar sesión'),
+              onTap: () {
+                Navigator.pop(sheet);
+                unawaited(_logout());
+              },
+            ),
+            const SizedBox(height: 12),
+          ],
+        ),
       ),
     ),
   );

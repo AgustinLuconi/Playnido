@@ -17,6 +17,7 @@ Future<void> showSleep(BuildContext context, Player player) => showModalBottomSh
   useSafeArea: true,
   showDragHandle: true,
   builder: (sheet) {
+    final kind = (player.current?.isVideo ?? false) ? 'video' : 'tema';
     Widget option(String label, VoidCallback action, {bool chosen = false, Color? color}) =>
         ListTile(
           title: Text(label, style: TextStyle(color: color)),
@@ -26,29 +27,28 @@ Future<void> showSleep(BuildContext context, Player player) => showModalBottomSh
             Navigator.pop(sheet);
           },
         );
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const ListTile(
-            title: Text(
-              'Temporizador',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Temporizador',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text('La música baja de a poco y se apaga sola.'),
             ),
-            subtitle: Text('La música baja de a poco y se apaga sola.'),
-          ),
-          for (final minutes in const [15, 30, 45])
-            option('En $minutes minutos', () => player.sleepIn(Duration(minutes: minutes))),
-          option('En 1 hora', () => player.sleepIn(const Duration(hours: 1))),
-          option(
-            (player.current?.isVideo ?? false) ? 'Al terminar este video' : 'Al terminar este tema',
-            player.sleepWhenDone,
-            chosen: player.sleepAtEnd,
-          ),
-          if (player.sleepAt != null || player.sleepAtEnd)
-            option('Quitar el temporizador', player.cancelSleep, color: sheet.palette.alert),
-          const SizedBox(height: 8),
-        ],
+            for (final minutes in const [15, 30, 45])
+              option('En $minutes minutos', () => player.sleepIn(Duration(minutes: minutes))),
+            option('En 1 hora', () => player.sleepIn(const Duration(hours: 1))),
+            option('Al terminar este $kind', player.sleepWhenDone, chosen: player.sleepAtEnd),
+            if (player.sleepAt != null || player.sleepAtEnd)
+              option('Quitar el temporizador', player.cancelSleep, color: sheet.palette.alert),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     );
   },
