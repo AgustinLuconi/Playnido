@@ -186,6 +186,7 @@ class FakeEngine implements Engine {
   final state = ValueNotifier(const EngineState());
   final loaded = <(Uri, Duration)>[];
   final volumes = <double>[];
+  final prepared = <Uri>[];
   bool fails = false;
 
   @override
@@ -216,6 +217,8 @@ class FakeEngine implements Engine {
   void breakDown() => _set(playing: false, failed: true);
   void interrupt() => _set(playing: false);
 
+  @override
+  void prepare(Uri source) => prepared.add(source);
   @override
   Future<void> play() async => _set(playing: true);
   @override

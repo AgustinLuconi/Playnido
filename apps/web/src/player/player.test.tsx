@@ -303,3 +303,39 @@ it('el temporizador baja el volumen, apaga y deja todo como estaba', async () =>
   await act(async () => fireEvent.ended(audio()))
   expect(audio().src).toContain('/archivo/c')
 })
+
+it('antes del final prepara lo que sigue y no lo vuelve a pedir', async () => {
+  const createUrl = vi.fn(() => 'blob:tema-c')
+  const revokeUrl = vi.fn()
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl }))
+  const download = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('sonido'))
+  render(view(items))
+  await click('a')
+  Object.defineProperties(audio(), {
+    readyState: { value: 4, configurable: true },
+    duration: { value: 60, configurable: true },
+  })
+  const at = async (seconds: number) => {
+    audio().currentTime = seconds
+    await act(async () => fireEvent.timeUpdate(audio()))
+  }
+  await at(20)
+  expect(playUrl).toHaveBeenCalledTimes(1)
+  await at(40)
+  await at(41)
+  expect(playUrl).toHaveBeenCalledTimes(2)
+  expect(playUrl).toHaveBeenLastCalledWith('c')
+  await vi.waitFor(() => expect(createUrl).toHaveBeenCalledOnce())
+  expect(download).toHaveBeenCalledOnce()
+
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toBe('blob:tema-c')
+  expect(playUrl).toHaveBeenCalledTimes(2)
+
+  // Si ese archivo falla, pide uno nuevo.
+  await act(async () => fireEvent.error(audio()))
+  expect(revokeUrl).toHaveBeenCalledWith('blob:tema-c')
+  expect(playUrl).toHaveBeenCalledTimes(3)
+  expect(audio().src).toContain('/archivo/c')
+  download.mockRestore()
+})

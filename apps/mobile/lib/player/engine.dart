@@ -31,6 +31,9 @@ abstract class Engine {
 
   /// Carga [source], que es un archivo del teléfono o un enlace, y arranca en [from].
   Future<void> load(Uri source, Duration from);
+
+  /// Va cargando [source] sin hacerlo sonar, para que [load] arranque enseguida.
+  void prepare(Uri source);
   Future<void> play();
   Future<void> pause();
   Future<void> seek(Duration position);
@@ -55,16 +58,64 @@ class VideoEngine implements Engine {
   final _controller = ValueNotifier<VideoPlayerController?>(null);
   double _volume = 1;
 
+  /// Lo que sigue, ya cargado o en eso.
+  ({Uri source, VideoPlayerController controller, Future<bool> ready})? _next;
+
   @override
   Future<void> load(Uri source, Duration from) async {
-    await unload();
+    final next = _next;
+    if (next?.source != source) {
+      await unload();
+      return _start(_open(source), from, initialize: true);
+    }
+    _next = null;
+    final before = _controller.value;
+    final controller = next!.controller;
+    _controller.value = controller;
+    state.value = const EngineState();
+    if (await next.ready) {
+      try {
+        await _start(controller, from);
+      } finally {
+        await before?.dispose();
+      }
+    } else {
+      // No se pudo adelantar: se intenta como siempre.
+      unawaited(controller.dispose());
+      await before?.dispose();
+      if (_controller.value == controller) await _start(_open(source), from, initialize: true);
+    }
+  }
+
+  @override
+  void prepare(Uri source) {
+    if (_next?.source == source) return;
+    _dropNext();
+    final controller = _open(source);
+    final ready = controller.initialize().then((_) => true, onError: (_) => false);
+    _next = (source: source, controller: controller, ready: ready);
+  }
+
+  void _dropNext() {
+    unawaited(_next?.controller.dispose());
+    _next = null;
+  }
+
+  static VideoPlayerController _open(Uri source) {
     final options = VideoPlayerOptions(allowBackgroundPlayback: true);
-    final controller = source.isScheme('file')
+    return source.isScheme('file')
         ? VideoPlayerController.file(File.fromUri(source), videoPlayerOptions: options)
         : VideoPlayerController.networkUrl(source, videoPlayerOptions: options);
+  }
+
+  Future<void> _start(
+    VideoPlayerController controller,
+    Duration from, {
+    bool initialize = false,
+  }) async {
     _controller.value = controller;
     controller.addListener(() => _publish(controller));
-    await controller.initialize();
+    if (initialize) await controller.initialize();
     if (_controller.value != controller) return;
     if (_volume < 1) await controller.setVolume(_volume);
     if (from > Duration.zero) await controller.seekTo(from);
@@ -97,6 +148,7 @@ class VideoEngine implements Engine {
 
   @override
   Future<void> unload() async {
+    _dropNext();
     final controller = _controller.value;
     _controller.value = null;
     state.value = const EngineState();

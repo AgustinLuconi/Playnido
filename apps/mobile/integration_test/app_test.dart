@@ -95,9 +95,20 @@ void main() {
     await wait(6000);
     expect(player.current!.title, 'Primer tema');
     expect(position() - asleep, greaterThan(4000), reason: 'se cortó con la pantalla apagada');
-    await player.seek(player.duration - const Duration(seconds: 2));
+    // Lo que sigue se prepara antes del final: casi no tiene que haber silencio.
+    final silence = Stopwatch();
+    void listen() {
+      player.playing ? silence.stop() : silence.start();
+    }
+
+    await player.seek(player.duration - const Duration(seconds: 10));
+    await untilPlaying('sigue cerca del final');
+    player.addListener(listen);
     await until('pasa al segundo', () => player.current!.title == 'Segundo tema');
     await untilPlaying('suena el segundo con la pantalla apagada');
+    player.removeListener(listen);
+    Zone.root.print('SILENCIO ${silence.elapsedMilliseconds} ms');
+    expect(silence.elapsedMilliseconds, lessThan(2000));
 
     // Los botones de los auriculares o de la pantalla bloqueada.
     await ask('pausa');

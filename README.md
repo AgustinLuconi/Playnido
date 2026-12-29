@@ -43,6 +43,7 @@ La lista está en `apps/api/src/app/catalogo.json`. Al importar se lee la licenc
 
 - **Imagen:** la de cada tema o video sale del archivo. Se puede cambiar por otra, o sacarla, desde su menú en la web y en la app. El servidor la guarda en JPEG de hasta 640 píxeles.
 - **Datos:** título, artista y álbum se corrigen desde el mismo menú.
+- **Sin silencios:** cerca del final de un tema se va cargando el que sigue, así arranca enseguida.
 - **Temporizador:** en "sonando", para que la música se apague sola en un rato o al terminar el tema.
 
 ## La app Android

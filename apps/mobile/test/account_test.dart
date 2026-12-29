@@ -260,6 +260,30 @@ void main() {
       expect(player.playing, isTrue);
     });
 
+    test('cerca del final prepara lo que sigue y no lo vuelve a pedir', () async {
+      final player = phone.account.player;
+      await player.playAll(phone.account.library.music);
+      phone.engine.run(2);
+      await settle();
+      expect(server.sent('/b/play'), isEmpty);
+      await player.seek(const Duration(seconds: 165));
+      phone.engine.run(3);
+      await settle();
+      expect(server.sent('/b/play'), hasLength(1));
+      expect(phone.engine.prepared, hasLength(1));
+
+      // Si cambia lo que sigue, prepara lo nuevo.
+      await player.enqueue(phone.account.library['c']!, next: true);
+      phone.engine.run(1);
+      await settle();
+      expect(phone.engine.prepared, hasLength(2));
+      phone.engine.finish();
+      await settle();
+      expect(player.current!.id, 'c');
+      expect(phone.engine.loaded.last.$1, phone.engine.prepared.last);
+      expect(server.sent('/c/play'), hasLength(1));
+    });
+
     test('se apaga al terminar el tema si se le pide, y por esa sola vez', () async {
       final player = phone.account.player;
       await player.playAll(phone.account.library.music);

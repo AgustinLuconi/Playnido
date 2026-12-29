@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react'
 import { api, type MediaItem } from '../lib/api.ts'
+import { Ahead } from './ahead.ts'
 import { VideoStage } from './VideoStage.tsx'
 import {
   createQueue,
@@ -91,6 +92,8 @@ const AUTOPLAY_KEY = 'seguir'
 const SAVE_EVERY_MS = 10_000
 /** Cuánto hay que escuchar para que quede en el historial. */
 const COUNTS_AFTER_SECONDS = 10
+/** Cuánto antes del final se prepara lo que sigue. */
+const AHEAD_SECONDS = 30
 
 function savedVolume(): number {
   const value = Number(localStorage.getItem(VOLUME_KEY) ?? 1)
@@ -117,6 +120,7 @@ export function PlayerProvider({
   const queryClient = useQueryClient()
   const mediaRef = useRef<HTMLVideoElement>(null)
   const sourceRef = useRef<MediaSource>(null)
+  const [ahead] = useState(() => new Ahead())
   const requestRef = useRef(0)
   const retriedRef = useRef(false)
   const failRef = useRef<() => void>(() => undefined)
@@ -188,7 +192,7 @@ export function PlayerProvider({
     setQualityState(AUTO)
     lastSaveRef.current = Date.now()
     try {
-      const { type, url, audio_url } = await api.play(item.id)
+      const { type, url, audio_url } = await ahead.take(item.id)
       if (!isCurrent()) return // Mientras tanto se eligió otra cosa.
       setCanAudioOnly(item.kind === 'video' && Boolean(audio_url))
       await source.load(type, withoutImage && audio_url ? audio_url : url, from, isCurrent)
@@ -205,7 +209,7 @@ export function PlayerProvider({
     } finally {
       if (isCurrent()) setLoading(false)
     }
-  }, [])
+  }, [ahead])
 
   /** Pasa a `queue`, que ya apunta a lo que tiene que sonar. */
   const start = useCallback(
@@ -336,6 +340,12 @@ export function PlayerProvider({
 
   const next = useCallback(() => goTo(nextIndex), [goTo, nextIndex])
 
+  // Lo que va a empezar solo cuando termine esto.
+  const following =
+    repeat === 'one' || sleep === 'end' || nextIndex === null || nextIndex === queue.index
+      ? undefined
+      : byId.get(queue.entries[nextIndex]?.id ?? '')
+
   const previous = useCallback(() => {
     // Como en cualquier reproductor: primero vuelve al principio.
     if ((mediaRef.current?.currentTime ?? 0) > 3 || previousIndex === null) seek(0)
@@ -408,14 +418,16 @@ export function PlayerProvider({
     requestRef.current++
     mediaRef.current?.pause()
     sourceRef.current?.unload()
-  }, [currentId])
+    ahead.close()
+  }, [currentId, ahead])
   useEffect(
     () => () => {
       requestRef.current++
       sourceRef.current?.unload()
       sourceRef.current = null
+      ahead.close()
     },
-    [],
+    [ahead],
   )
 
   // Al cambiar de app o cerrar la pestaña se guarda dónde quedó.
@@ -535,6 +547,9 @@ export function PlayerProvider({
             if (step > 0 && step < 2) listened.seconds += step
             listened.last = media.currentTime
             if (listened.seconds >= COUNTS_AFTER_SECONDS) count()
+            if (following && media.duration - media.currentTime < AHEAD_SECONDS) {
+              ahead.prepare(following)
+            }
             if (!media.paused && Date.now() - lastSaveRef.current > SAVE_EVERY_MS) {
               retriedRef.current = false // Ya anduvo un rato: si vuelve a fallar, reintenta.
               savePosition()

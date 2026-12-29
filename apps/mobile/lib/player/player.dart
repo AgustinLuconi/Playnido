@@ -28,6 +28,9 @@ class Player extends ChangeNotifier {
   static const _fade = Duration(seconds: 10);
   static const _fadeSteps = 40;
 
+  /// Cuánto antes del final se prepara lo que sigue.
+  static const _ahead = Duration(seconds: 20);
+
   final Library _library;
   final Downloads _downloads;
   final Sources _sources;
@@ -45,6 +48,9 @@ class Player extends ChangeNotifier {
   Timer? _sleep;
   DateTime? _sleepAt;
   bool _sleepAtEnd = false;
+
+  /// Lo que se preparó para después, y de dónde sale. Null si no se pudo.
+  ({String id, bool audioOnly, Future<Found?> source})? _next;
 
   /// El último lugar de la cola para el que ya se buscó con qué seguir.
   int? _extended;
@@ -237,6 +243,7 @@ class Player extends ChangeNotifier {
     _request++;
     _queue = PlayQueue.empty;
     _wanted = _loading = false;
+    _next = null;
     error = null;
     position.value = Duration.zero;
     notifyListeners();
@@ -294,7 +301,10 @@ class Player extends ChangeNotifier {
     try {
       // Que lo anterior no siga sonando mientras se busca lo nuevo.
       await _engine.pause();
-      final source = await _sources.find(item, audioOnly: _audioOnly);
+      final next = _next;
+      _next = null;
+      final isReady = next?.id == item.id && next?.audioOnly == _audioOnly;
+      final source = (isReady ? await next!.source : null) ?? await _sources.find(item, audioOnly: _audioOnly);
       if (request != _request) return;
       _hasAudio = source.hasAudio;
       await _engine.load(source.uri, from);
@@ -313,6 +323,28 @@ class Player extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  /// Cerca del final va cargando lo que sigue, para pasar casi sin silencio.
+  void _prepareNext(Duration now) {
+    if (_repeat == Repeat.one || _sleepAtEnd || _engine.state.value.buffering) return;
+    if (duration - now > _ahead) return;
+    final index = _queue.neighbor(1, _repeat);
+    if (index == null || index == _queue.index) return;
+    final item = _library[_queue.entries[index].id];
+    final audioOnly = _audioOnly;
+    if (item == null || (_next?.id == item.id && _next?.audioOnly == audioOnly)) return;
+    final source = _sources
+        .find(item, audioOnly: audioOnly)
+        .then<Found?>((found) => found, onError: (_) => null);
+    final next = _next = (id: item.id, audioOnly: audioOnly, source: source);
+    unawaited(
+      source.then((found) {
+        // Con los videos alcanza con el enlace: dos a la vez es mucho para algunos teléfonos.
+        final isSound = !item.isVideo || (audioOnly && (found?.hasAudio ?? false));
+        if (_next == next && found != null && isSound) _engine.prepare(found.uri);
+      }),
+    );
   }
 
   void _onFailed([ApiException? failure]) {
@@ -370,6 +402,7 @@ class Player extends ChangeNotifier {
     if (step > Duration.zero && step < const Duration(seconds: 2)) _listened += step;
     _lastPosition = position.value = now;
     if (_listened >= _countsAfter) _count();
+    _prepareNext(now);
     if ((now - _saved).abs() >= _saveEvery) {
       _retried = false; // Ya anduvo un rato: si vuelve a fallar, reintenta.
       _savePosition();
