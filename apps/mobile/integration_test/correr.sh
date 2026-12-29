@@ -68,7 +68,7 @@ adb shell content call --uri content://media --method scan_volume --arg external
 adb logcat -c
 adb logcat -v raw -s flutter:I | while read -r linea; do
   case "$linea" in
-    "ESTADO "*) echo "  $linea" ;;
+    "ESTADO "* | "SILENCIO "*) echo "  $linea" ;;
     "PEDIDO "*)
       echo "→ ${linea#PEDIDO }"
       atender "${linea#PEDIDO }" < /dev/null || true
