@@ -169,6 +169,22 @@ class Library extends ChangeNotifier {
     }
   }
 
+  /// Cambia los datos y la imagen de algo propio. Con [removePicture] vuelve a tener su ave.
+  Future<void> edit(
+    Media item, {
+    required String title,
+    required String artist,
+    required String album,
+    List<int>? picture,
+    bool removePicture = false,
+  }) async {
+    final same =
+        title == item.title && artist == (item.artist ?? '') && album == (item.album ?? '');
+    if (!same) await _api.edit(item.id, title: title, artist: artist, album: album);
+    if (picture != null || removePicture) await _api.setCover(item.id, picture);
+    await refresh();
+  }
+
   Future<Playlist> createPlaylist(String name) async {
     final playlist = await _api.createPlaylist(name);
     playlists = [...playlists, playlist];

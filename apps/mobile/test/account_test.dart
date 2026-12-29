@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:playnido/api.dart';
 import 'package:playnido/downloads.dart';
 import 'package:playnido/player/queue.dart';
+import 'package:playnido/rhythm.dart';
 
 import 'fakes.dart';
 
@@ -58,6 +59,33 @@ void main() {
       expect(server.sent('/v/position'), hasLength(1));
     });
 
+    test('una imagen nueva reemplaza a la anterior, también en el teléfono', () async {
+      final library = phone.account.library;
+      final covers = phone.account.covers;
+      Future<void> change(List<int>? picture) => library.edit(
+        library['a']!,
+        title: 'Tema a',
+        artist: 'Ana',
+        album: '',
+        picture: picture,
+        removePicture: picture == null,
+      );
+
+      await change(pixel);
+      final first = await covers.get(library['a']!);
+      await change(pixel);
+      expect(covers.ready(library['a']!), isNull);
+      final second = await covers.get(library['a']!);
+      expect(second!.path, isNot(first!.path));
+      expect(first.existsSync(), isFalse);
+      // Los datos eran los mismos, así que no se mandaron.
+      expect(server.sent('PATCH'), isEmpty);
+
+      await change(null);
+      expect(library['a']!.coverUrl, isNull);
+      expect(covers.ready(library['a']!), isNull);
+    });
+
     test('un favorito que el servidor rechaza vuelve atrás', () async {
       final library = phone.account.library;
       server.failWith = 500;
@@ -98,6 +126,21 @@ void main() {
         ..lyrics = 'Otra'
         ..online = false;
       expect((await phone.account.lyrics.get(item)).last.text, 'Dos');
+    });
+
+    test('el ritmo se guarda con la descarga y se pide una sola vez', () async {
+      server.items = [
+        {...song('a'), 'has_rhythm': true},
+        song('b'),
+      ];
+      await phone.account.library.refresh();
+      final library = phone.account.library;
+      await phone.account.downloads.add(library['a']!);
+      await settle();
+      server.online = false;
+      final again = Rhythms(phone.account.api, Directory('${phone.account.folder.path}/ritmos'));
+      expect((await again.get(library['a']!))!.beats, [0.5, 1, 1.5]);
+      expect(await again.get(library['b']!), isNull);
     });
 
     test('un tema queda para escuchar sin internet', () async {
@@ -215,6 +258,45 @@ void main() {
       await player.play();
       expect(player.position.value, Duration.zero);
       expect(player.playing, isTrue);
+    });
+
+    test('cerca del final prepara lo que sigue y no lo vuelve a pedir', () async {
+      final player = phone.account.player;
+      await player.playAll(phone.account.library.music);
+      phone.engine.run(2);
+      await settle();
+      expect(server.sent('/b/play'), isEmpty);
+      await player.seek(const Duration(seconds: 165));
+      phone.engine.run(3);
+      await settle();
+      expect(server.sent('/b/play'), hasLength(1));
+      expect(phone.engine.prepared, hasLength(1));
+
+      // Si cambia lo que sigue, prepara lo nuevo.
+      await player.enqueue(phone.account.library['c']!, next: true);
+      phone.engine.run(1);
+      await settle();
+      expect(phone.engine.prepared, hasLength(2));
+      phone.engine.finish();
+      await settle();
+      expect(player.current!.id, 'c');
+      expect(phone.engine.loaded.last.$1, phone.engine.prepared.last);
+      expect(server.sent('/c/play'), hasLength(1));
+    });
+
+    test('se apaga al terminar el tema si se le pide, y por esa sola vez', () async {
+      final player = phone.account.player;
+      await player.playAll(phone.account.library.music);
+      player.sleepWhenDone();
+      phone.engine.finish();
+      await settle();
+      expect(player.current!.id, 'a');
+      expect(player.wanted, isFalse);
+      expect(player.sleepAtEnd, isFalse);
+      await player.play();
+      phone.engine.finish();
+      await settle();
+      expect(player.current!.id, 'b');
     });
 
     test('repite uno sin cargarlo de nuevo', () async {

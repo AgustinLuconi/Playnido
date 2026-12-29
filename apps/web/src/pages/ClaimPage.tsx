@@ -21,8 +21,8 @@ export function ClaimPage({ id }: { id: string }) {
 
   if (send.isSuccess) {
     return (
-      <div className="mt-8 max-w-lg">
-        <h1 className="text-3xl font-bold tracking-tight">Recibimos tu reclamo</h1>
+      <div className="max-w-lg">
+        <h1 className="page-title">Recibimos tu reclamo</h1>
         <p className="mt-3 text-soft">
           Lo va a revisar una persona. Si hace falta algo más te escribimos al email que dejaste.
         </p>
@@ -30,8 +30,8 @@ export function ClaimPage({ id }: { id: string }) {
     )
   }
   return (
-    <div className="mt-8 max-w-lg">
-      <h1 className="text-3xl font-bold tracking-tight">Reclamo de derechos</h1>
+    <div className="max-w-lg">
+      <h1 className="page-title">Reclamo de derechos</h1>
       <p className="mt-3 text-soft">
         {item.data
           ? `Sobre “${item.data.title}”. Es para quien hizo la obra, o para quien lo representa.`

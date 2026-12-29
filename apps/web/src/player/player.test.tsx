@@ -32,6 +32,7 @@ const item = (
   license_author: null,
   license_source_url: null,
   has_lyrics: false,
+  has_rhythm: false,
   removal_reason: null,
   claim: null,
 })
@@ -233,6 +234,7 @@ it('reproduce lo publicado por otras personas sin tenerlo en la biblioteca', asy
   )
   await act(async () => fireEvent.click(screen.getByText('ajeno')))
   expect(playUrl).toHaveBeenCalledWith('ajeno')
+  fireEvent.click(screen.getByRole('button', { name: 'Agrandar reproductor' }))
   expect(screen.getByRole('link', { name: 'Tema ajeno' })).toHaveAttribute('href', '/ver/ajeno')
   // Sin cuenta no se guarda el historial.
   await act(async () => fireEvent.ended(audio()))
@@ -257,4 +259,83 @@ it('al llegar a lo último sigue con cosas parecidas, salvo que se apague', asyn
   expect(related).not.toHaveBeenCalled()
   expect(localStorage.getItem('seguir')).toBe('no')
   related.mockRestore()
+})
+
+it('el temporizador baja el volumen, apaga y deja todo como estaba', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause')
+  const Sleep = () => {
+    const player = usePlayer()
+    return (
+      <>
+        <button onClick={() => player.setSleep(15)}>quince</button>
+        <button onClick={() => player.setSleep('end')}>al terminar</button>
+        <output>{String(player.sleep !== null)}</output>
+      </>
+    )
+  }
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <PlayerProvider items={items}>
+        <Buttons />
+        <Sleep />
+      </PlayerProvider>
+    </QueryClientProvider>,
+  )
+  await click('a')
+  await click('quince')
+  pause.mockClear()
+  await act(async () => vi.advanceTimersByTime(14 * 60_000))
+  expect(audio().volume).toBe(1)
+  await act(async () => vi.advanceTimersByTime(55_000))
+  expect(audio().volume).toBeLessThan(0.6)
+  expect(pause).not.toHaveBeenCalled()
+  await act(async () => vi.advanceTimersByTime(6_000))
+  expect(pause).toHaveBeenCalledOnce()
+  expect(audio().volume).toBe(1)
+  expect(screen.getByText('false')).toBeInTheDocument()
+  vi.useRealTimers()
+
+  await click('al terminar')
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toContain('/archivo/a')
+  // Fue por esa vez: después sigue como siempre.
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toContain('/archivo/c')
+})
+
+it('antes del final prepara lo que sigue y no lo vuelve a pedir', async () => {
+  const createUrl = vi.fn(() => 'blob:tema-c')
+  const revokeUrl = vi.fn()
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: createUrl, revokeObjectURL: revokeUrl }))
+  const download = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('sonido'))
+  render(view(items))
+  await click('a')
+  Object.defineProperties(audio(), {
+    readyState: { value: 4, configurable: true },
+    duration: { value: 60, configurable: true },
+  })
+  const at = async (seconds: number) => {
+    audio().currentTime = seconds
+    await act(async () => fireEvent.timeUpdate(audio()))
+  }
+  await at(20)
+  expect(playUrl).toHaveBeenCalledTimes(1)
+  await at(40)
+  await at(41)
+  expect(playUrl).toHaveBeenCalledTimes(2)
+  expect(playUrl).toHaveBeenLastCalledWith('c')
+  await vi.waitFor(() => expect(createUrl).toHaveBeenCalledOnce())
+  expect(download).toHaveBeenCalledOnce()
+
+  await act(async () => fireEvent.ended(audio()))
+  expect(audio().src).toBe('blob:tema-c')
+  expect(playUrl).toHaveBeenCalledTimes(2)
+
+  // Si ese archivo falla, pide uno nuevo.
+  await act(async () => fireEvent.error(audio()))
+  expect(revokeUrl).toHaveBeenCalledWith('blob:tema-c')
+  expect(playUrl).toHaveBeenCalledTimes(3)
+  expect(audio().src).toContain('/archivo/c')
+  download.mockRestore()
 })

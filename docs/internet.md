@@ -58,6 +58,8 @@ docker compose -f compose.nube.yml run --rm media worker --hasta-terminar
 
 El segundo es opcional: trae música y videos libres. El tercero convierte lo que esté esperando y termina. Corrélo cada vez que subas videos.
 
+La música que ya estaba subida recibe su ritmo sola, de a un tema, cuando arranca el servicio. A los videos se lo busca el tercer comando.
+
 En la app Android, la dirección del servidor es la misma que la de la web.
 
 ## Si algo no anda

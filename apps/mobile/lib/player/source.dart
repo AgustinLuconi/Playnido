@@ -7,6 +7,9 @@ import '../files.dart';
 import '../hls.dart';
 import '../models.dart';
 
+/// El archivo o enlace encontrado, y si un video tiene el sonido aparte.
+typedef Found = ({Uri uri, bool hasAudio});
+
 /// De dónde sale lo que se va a reproducir: primero lo descargado, después el servidor.
 class Sources {
   Sources(this._api, this._downloads, this._folder);
@@ -17,7 +20,7 @@ class Sources {
   /// Para las listas del video que se está mirando.
   final Directory _folder;
 
-  Future<({Uri uri, bool hasAudio})> find(Media item, {required bool audioOnly}) async {
+  Future<Found> find(Media item, {required bool audioOnly}) async {
     final local = _downloads.source(item.id, audioOnly: audioOnly);
     if (local != null) return (uri: local.uri, hasAudio: _downloads.hasAudio(item.id));
 

@@ -17,12 +17,20 @@ function tone(name: string, frequency: number, title: string, artist: string): s
   return path
 }
 
+function picture(name: string): string {
+  const path = join(mkdtempSync(join(tmpdir(), 'e2e-')), name)
+  const source = ['-f', 'lavfi', '-i', 'mandelbrot=s=1600x1200', '-frames:v', '1']
+  execFileSync('ffmpeg', ['-v', 'error', ...source, path])
+  return path
+}
+
 test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => {
   await page.goto('/')
   if (shots) await page.screenshot({ path: `${shots}/1-entrar.png` })
   await page.getByLabel('Email').fill(email)
   await page.getByLabel('Contraseña').fill(password)
   await page.getByRole('button', { name: 'Entrar' }).click()
+  await page.getByRole('button', { name: 'Tu cuenta' }).click()
   await page.getByRole('button', { name: 'Invitar' }).click()
   const link = page.getByLabel('Enlace de invitación')
   await expect(link).toHaveValue(/invitacion=/)
@@ -74,7 +82,25 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await guest.getByRole('button', { name: 'Guardar' }).click()
   await expect(player.getByText('Zamba nueva')).toBeVisible()
 
-  await guest.getByRole('button', { name: 'Opciones de Zamba nueva' }).click()
+  // Una imagen propia, y después sin ninguna: vuelve su pájaro.
+  const options = guest.getByRole('button', { name: 'Opciones de Zamba nueva' })
+  const covers = player.locator('img[src*="/cover-"]')
+  await options.click()
+  await guest.getByRole('button', { name: 'Cambiar imagen' }).click()
+  await guest.getByLabel('Elegir imagen').setInputFiles(picture('tapa.png'))
+  await expect(guest.getByAltText('La imagen elegida')).toBeVisible()
+  if (shots) await guest.screenshot({ path: `${shots}/5-imagen.png` })
+  await guest.getByRole('button', { name: 'Guardar' }).click()
+  await expect(covers).toHaveCount(1)
+  await expect
+    .poll(() => covers.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0)
+  await options.click()
+  await guest.getByRole('button', { name: 'Cambiar imagen' }).click()
+  await guest.getByRole('button', { name: 'Quitar imagen' }).click()
+  await expect(covers).toHaveCount(0)
+
+  await options.click()
   await guest.getByRole('button', { name: 'Editar o borrar' }).click()
   await guest.getByRole('button', { name: 'Borrar' }).click()
   await guest.getByRole('button', { name: 'Borrar' }).click()
@@ -86,6 +112,7 @@ test('invitar, crear la cuenta, subir y escuchar', async ({ page, browser }) => 
   await expect(page.getByRole('link', { name: 'Música' })).toBeVisible()
   await expect(page.getByText('Cueca larga')).toHaveCount(0)
 
+  await guest.getByRole('button', { name: 'Tu cuenta' }).click()
   await guest.getByRole('button', { name: 'Cerrar sesión' }).click()
   await expect(guest.getByRole('heading', { name: 'Entrá a tu cuenta' })).toBeVisible()
   await context.close()

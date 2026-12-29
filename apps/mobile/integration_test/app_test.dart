@@ -95,9 +95,20 @@ void main() {
     await wait(6000);
     expect(player.current!.title, 'Primer tema');
     expect(position() - asleep, greaterThan(4000), reason: 'se cortó con la pantalla apagada');
-    await player.seek(player.duration - const Duration(seconds: 2));
+    // Lo que sigue se prepara antes del final: casi no tiene que haber silencio.
+    final silence = Stopwatch();
+    void listen() {
+      player.playing ? silence.stop() : silence.start();
+    }
+
+    await player.seek(player.duration - const Duration(seconds: 10));
+    await untilPlaying('sigue cerca del final');
+    player.addListener(listen);
     await until('pasa al segundo', () => player.current!.title == 'Segundo tema');
     await untilPlaying('suena el segundo con la pantalla apagada');
+    player.removeListener(listen);
+    Zone.root.print('SILENCIO ${silence.elapsedMilliseconds} ms');
+    expect(silence.elapsedMilliseconds, lessThan(2000));
 
     // Los botones de los auriculares o de la pantalla bloqueada.
     await ask('pausa');
@@ -110,6 +121,38 @@ void main() {
     await ask('abrir avisos');
     await ask('foto controles');
     await ask('cerrar avisos');
+
+    // Este tiene tapa propia.
+    await tap(find.text('Segundo tema'));
+    await ask('foto sonando con tapa');
+    await ask('prender animaciones');
+    await ask('foto en movimiento 1');
+    await ask('foto en movimiento 2');
+    await ask('apagar animaciones');
+    await tap(find.byTooltip('Volver a la biblioteca'));
+
+    // Una imagen propia, elegida entre las fotos del teléfono.
+    await player.pause();
+    String? cover() =>
+        account.library.music.firstWhere((item) => item.title == 'Primer tema').coverUrl;
+    Future<void> edit() async {
+      await tap(find.byTooltip('Más opciones para Primer tema'));
+      await tap(find.text('Editar datos e imagen'));
+    }
+
+    expect(cover(), isNull);
+    await edit();
+    await tap(find.text('Cambiar imagen'));
+    await ask('elegir foto');
+    await until('llega la foto', () => find.text('Quitar imagen').evaluate().isNotEmpty);
+    await ask('foto editar');
+    await tap(find.text('Guardar'));
+    await until('se guarda', () => cover() != null);
+    await ask('foto musica con imagen');
+    await edit();
+    await tap(find.text('Quitar imagen'));
+    await tap(find.text('Guardar'));
+    await until('vuelve su pájaro', () => cover() == null);
 
     // Descarga un tema y un video.
     final song = account.library.music.firstWhere((item) => item.title == 'Primer tema');
@@ -130,6 +173,16 @@ void main() {
 
     // La letra acompaña a la música.
     await tap(find.text('Vals de Eva'));
+    await ask('foto sonando');
+    await ask('prender animaciones');
+    await ask('foto en movimiento 3');
+    await ask('foto en movimiento 4');
+    await ask('apagar animaciones');
+    await tap(find.byTooltip('Temporizador'));
+    await ask('foto temporizador');
+    await tap(find.text('En 30 minutos'));
+    await until('queda puesto', () => player.sleepAt != null);
+    player.cancelSleep();
     await tap(find.byTooltip('Letra'));
     await tap(find.text('da vueltas en el patio'));
     await until('la letra lleva a esa parte', () => position() >= 60000);
@@ -144,6 +197,12 @@ void main() {
     await untilPlaying('sigue después de salir');
     await ask('volver');
     await until('vuelve', () => binding.lifecycleState == AppLifecycleState.resumed);
+
+    await tap(find.text('Listas'));
+    await ask('foto listas');
+    await ask('modo oscuro');
+    await ask('foto listas oscuro');
+    await ask('modo claro');
 
     // El video se ve, cambia de calidad y queda flotando al ir al inicio.
     await account.downloads.remove(video.id);

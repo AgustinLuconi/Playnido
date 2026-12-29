@@ -8,6 +8,7 @@ import {
   ListStart,
   Flag,
   Globe,
+  Image,
   Info,
   MicVocal,
   Pencil,
@@ -21,6 +22,7 @@ import { usePlayer } from '../player/PlayerContext.tsx'
 import { PublishDialog } from '../publish/PublishDialog.tsx'
 import { Removed } from '../publish/Removed.tsx'
 import { ReportDialog } from '../publish/ReportDialog.tsx'
+import { CoverDialog } from './CoverDialog.tsx'
 import { Dialog } from './Dialog.tsx'
 import { LyricsDialog } from './LyricsDialog.tsx'
 import { EditDialog } from './EditDialog.tsx'
@@ -37,7 +39,9 @@ export function ItemMenu({
 }) {
   const player = usePlayer()
   const queryClient = useQueryClient()
-  const [view, setView] = useState<'menu' | 'lists' | 'edit' | 'publish' | 'report' | 'lyrics'>('menu')
+  const [view, setView] = useState<
+    'menu' | 'lists' | 'edit' | 'cover' | 'publish' | 'report' | 'lyrics'
+  >('menu')
   const change = useMutation({
     mutationFn: (action: () => Promise<void>) => action(),
     onSuccess: onClose,
@@ -45,6 +49,7 @@ export function ItemMenu({
   })
 
   if (view === 'edit') return <EditDialog item={item} onClose={onClose} />
+  if (view === 'cover') return <CoverDialog item={item} onClose={onClose} />
   if (view === 'lyrics') return <LyricsDialog item={item} onClose={onClose} />
   if (view === 'publish') return <PublishDialog item={item} onClose={onClose} />
   if (view === 'report') return <ReportDialog item={item} onClose={onClose} />
@@ -114,6 +119,9 @@ export function ItemMenu({
             label={item.has_lyrics ? 'Editar la letra' : 'Agregar la letra'}
             onClick={() => setView('lyrics')}
           />
+        )}
+        {item.mine && item.status === 'ready' && (
+          <Option icon={Image} label="Cambiar imagen" onClick={() => setView('cover')} />
         )}
         {item.mine && (
           <Option icon={Pencil} label="Editar o borrar" onClick={() => setView('edit')} />

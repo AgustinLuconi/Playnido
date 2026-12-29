@@ -13,7 +13,7 @@ docker compose up --build -d
 docker compose exec api media crear-admin --email vos@ejemplo.com --nombre "Tu nombre"
 ```
 
-Abrí http://localhost:8080 y entrá con esa cuenta. Desde **Invitar** sacás enlaces para que otras personas creen la suya.
+Abrí http://localhost:8080 y entrá con esa cuenta. Tocá tu pájaro (**Tu cuenta**) y desde **Invitar** sacás enlaces para que otras personas creen la suya.
 
 ## Publicar
 
@@ -39,6 +39,13 @@ La lista está en `apps/api/src/app/catalogo.json`. Al importar se lee la licenc
 - **Seguir con parecidos:** al terminar la cola se agregan cosas del mismo artista, disco o canal. Se apaga desde la cola.
 - **Letras:** salen del archivo si ya las trae, o las carga quien lo subió como texto o `.lrc`. Con tiempos, acompañan a la música. No se buscan en otros sitios, porque las letras también tienen derechos.
 
+## Lo propio
+
+- **Imagen:** la de cada tema o video sale del archivo. Se puede cambiar por otra, o sacarla, desde su menú en la web y en la app. El servidor la guarda en JPEG de hasta 640 píxeles.
+- **Datos:** título, artista y álbum se corrigen desde el mismo menú.
+- **Sin silencios:** cerca del final de un tema se va cargando el que sigue, así arranca enseguida.
+- **Temporizador:** en "sonando", para que la música se apague sola en un rato o al terminar el tema.
+
 ## La app Android
 
 El instalador (APK) sale de cada corrida de GitHub Actions, en los archivos adjuntos de **App Android**. Sirve para casi cualquier teléfono desde Android 7, y Android pide permiso para instalarlo porque no viene de una tienda.
@@ -57,7 +64,7 @@ Con la app se escucha con la pantalla apagada, se maneja desde la pantalla bloqu
 
 1. La web pide permiso para subir y manda el archivo directo al almacenamiento, con un enlace firmado que vence.
 2. La API lo anota en una cola dentro de PostgreSQL.
-3. El proceso `media worker` lo convierte con FFmpeg. La música en MP3 o AAC queda con su calidad original y lo demás pasa a AAC de 256 kbps. Los videos quedan en 720p y 480p, con el sonido aparte, en HLS. Después borra el original.
+3. El proceso `media worker` lo convierte con FFmpeg. La música en MP3 o AAC queda con su calidad original y lo demás pasa a AAC de 256 kbps. Los videos quedan en 720p y 480p, con el sonido aparte, en HLS. También busca los golpes de la música, para que el reproductor se mueva con ella. Después borra el original.
 4. Al reproducir, la API revisa que puedas verlo y devuelve otro enlace firmado. En los videos el navegador elige la calidad según la conexión, y en solo audio baja nada más que el sonido.
 
 | Carpeta | Qué hay |

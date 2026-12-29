@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Heart, History, Pencil, Play, Plus, Shuffle } from 'lucide-react'
+import { ArrowLeft, Heart, History, ListPlus, Pencil, Play, Plus, Shuffle } from 'lucide-react'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { api, type MediaItem, type Playlist } from '../lib/api.ts'
+import { Link } from '../lib/Link.tsx'
 import { navigate } from '../lib/router.ts'
 import { usePlayer } from '../player/PlayerContext.tsx'
 import { Cover } from './Cover.tsx'
@@ -32,42 +33,39 @@ export function ListsPage({ items }: { items: MediaItem[] }) {
   const favorites = items.filter((item) => item.favorite).length
 
   return (
-    <div className="mt-8">
-      <ul>
-        <Row
+    <div className="mt-4">
+      <button type="button" className="btn bg-line" onClick={() => setCreating(true)}>
+        <Plus className="size-5" aria-hidden="true" />
+        Crear lista
+      </button>
+      <ul className="mt-5 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-4">
+        <Card
           path="/listas/favoritos"
           name="Favoritos"
           detail={countLabel(favorites)}
-          icon={<Heart className="size-6 text-yolk" />}
+          art={<FavoritesArt />}
         />
-        <Row
+        <Card
           path="/listas/historial"
           name="Historial"
-          detail="Lo último que escuchaste y viste"
-          icon={<History className="size-6 text-teal" />}
+          detail="Lo último que pusiste"
+          art={<HistoryArt />}
         />
-        {playlists.data?.map((playlist) => {
-          const first = pick(items, playlist.item_ids)[0]
-          return (
-            <Row
-              key={playlist.id}
-              path={`/listas/${playlist.id}`}
-              name={playlist.name}
-              detail={countLabel(playlist.item_ids.length)}
-              icon={first && <Cover item={first} className="size-12" />}
-            />
-          )
-        })}
+        {playlists.data?.map((playlist) => (
+          <Card
+            key={playlist.id}
+            path={`/listas/${playlist.id}`}
+            name={playlist.name}
+            detail={countLabel(playlist.item_ids.length)}
+            art={<Collage items={pick(items, playlist.item_ids)} />}
+          />
+        ))}
       </ul>
       {playlists.error && (
         <p role="alert" className="mt-4 text-alert">
           {playlists.error.message}
         </p>
       )}
-      <button type="button" className="btn mt-5 bg-line" onClick={() => setCreating(true)}>
-        <Plus className="size-5" aria-hidden="true" />
-        Crear lista
-      </button>
       {creating && (
         <NameDialog
           title="Crear lista"
@@ -81,34 +79,58 @@ export function ListsPage({ items }: { items: MediaItem[] }) {
   )
 }
 
-function Row({
+const ART = 'grid h-full w-full place-items-center'
+const FavoritesArt = () => (
+  <span className={`${ART} bg-yolk text-[#12302c]`}>
+    <Heart className="size-2/5 fill-current" aria-hidden="true" />
+  </span>
+)
+const HistoryArt = () => (
+  <span className={`${ART} bg-teal text-on-teal`}>
+    <History className="size-2/5" aria-hidden="true" />
+  </span>
+)
+
+/** Las primeras cuatro tapas de una lista, juntas como en un nido. */
+function Collage({ items }: { items: MediaItem[] }) {
+  const [first] = items
+  if (!first) {
+    return (
+      <span className={`${ART} bg-line text-soft`}>
+        <ListPlus className="size-1/3" aria-hidden="true" />
+      </span>
+    )
+  }
+  if (items.length < 4) return <Cover item={first} className="h-full w-full" />
+  return (
+    <span className="grid h-full w-full grid-cols-2 grid-rows-2">
+      {items.slice(0, 4).map((item) => (
+        <Cover key={item.id} item={item} className="h-full min-h-0 w-full rounded-none!" />
+      ))}
+    </span>
+  )
+}
+
+function Card({
   path,
   name,
   detail,
-  icon,
+  art,
 }: {
   path: string
   name: string
   detail: string
-  icon: ReactNode
+  art: ReactNode
 }) {
   return (
-    <li className="border-b border-line">
-      <a
-        href={path}
-        onClick={(event) => {
-          if (event.metaKey || event.ctrlKey || event.shiftKey) return
-          event.preventDefault()
-          navigate(path)
-        }}
-        className="flex min-h-16 items-center gap-4 rounded-lg py-2 pl-1"
-      >
-        <span className="grid size-12 shrink-0 place-items-center">{icon}</span>
-        <span className="min-w-0">
-          <span className="block truncate font-semibold">{name}</span>
-          <span className="block text-sm text-soft">{detail}</span>
+    <li>
+      <Link to={path} className="group block rounded-2xl">
+        <span className="block aspect-square overflow-hidden rounded-2xl">{art}</span>
+        <span className="mt-2 block truncate leading-tight font-semibold group-hover:underline">
+          {name}
         </span>
-      </a>
+        <span className="block truncate text-sm text-soft">{detail}</span>
+      </Link>
     </li>
   )
 }
@@ -132,6 +154,7 @@ export function ListPage({ id, items }: { id: string; items: MediaItem[] }) {
     return (
       <OpenList
         name="Favoritos"
+        art={<FavoritesArt />}
         items={items.filter((item) => item.favorite)}
         empty="Tocá el corazón de un tema o un video para guardarlo acá."
       />
@@ -142,6 +165,7 @@ export function ListPage({ id, items }: { id: string; items: MediaItem[] }) {
     return (
       <OpenList
         name="Historial"
+        art={<HistoryArt />}
         items={pick(items, ids)}
         empty={history.error?.message ?? 'Lo que escuches y veas va a aparecer acá.'}
         actions={
@@ -198,23 +222,31 @@ function OpenList({
   empty,
   playlist,
   actions,
+  art = <Collage items={items} />,
 }: {
   name: string
   items: MediaItem[]
   empty: string
   playlist?: Playlist
   actions?: ReactNode
+  art?: ReactNode
 }) {
   const player = usePlayer()
   const playable = items.some((item) => item.status === 'ready')
   return (
-    <div className="mt-6">
+    <div>
       <button type="button" className="btn-quiet -ml-3 px-3" onClick={() => navigate('/listas')}>
         <ArrowLeft className="size-5" aria-hidden="true" />
         Listas
       </button>
-      <h2 className="mt-2 text-3xl font-bold tracking-tight wrap-anywhere">{name}</h2>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="mt-2 flex items-center gap-4 md:gap-6">
+        <span className="block size-24 shrink-0 overflow-hidden rounded-2xl md:size-40">{art}</span>
+        <div className="min-w-0">
+          <h1 className="page-title wrap-anywhere">{name}</h1>
+          {items.length > 0 && <p className="mt-1 text-soft">{countLabel(items.length)}</p>}
+        </div>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-2">
         {playable && (
           <>
             <button type="button" className="btn-main" onClick={() => player.play(items)}>

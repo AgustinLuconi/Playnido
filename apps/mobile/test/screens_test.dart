@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:playnido/api.dart';
@@ -25,6 +26,13 @@ void main() {
     }
   }
 
+  /// Espera a que pase algo que depende del disco, que a veces tarda más.
+  Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
+    for (var i = 0; i < 40 && !ready(); i++) {
+      await advance(tester);
+    }
+  }
+
   /// Abre la biblioteca.
   Future<void> open(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1080, 2340);
@@ -40,6 +48,7 @@ void main() {
   }
 
   Future<void> tapAndWait(WidgetTester tester, Finder finder) async {
+    await waitFor(tester, () => finder.evaluate().isNotEmpty);
     await tester.tap(finder);
     await advance(tester);
   }
@@ -87,9 +96,11 @@ void main() {
     await open(tester);
     await tapAndWait(tester, find.text('Videos'));
     await tapAndWait(tester, find.text('Tema v'));
+    await waitFor(tester, () => find.byTooltip('Calidad').evaluate().isNotEmpty);
     expect(find.byTooltip('Calidad'), findsOneWidget);
     await tapAndWait(tester, find.byTooltip('Solo audio'));
     expect(find.byTooltip('Ver el video'), findsOneWidget);
+    await waitFor(tester, () => phone.engine.loaded.length > 1);
     expect(phone.engine.loaded.last.$1.path, endsWith('audio.m3u8'));
   });
 
@@ -97,14 +108,51 @@ void main() {
     await open(tester);
     await tapAndWait(tester, find.byTooltip('Más opciones para Tema a'));
     await tapAndWait(tester, find.text('Descargar'));
+    await waitFor(tester, () => phone.transfer.started.containsKey('a/tema'));
     phone.transfer.done('a', 'tema');
-    await advance(tester);
+    await waitFor(tester, () => phone.account.downloads.state('a') == DownloadState.ready);
     expect(phone.account.downloads.state('a'), DownloadState.ready);
 
     await tapAndWait(tester, find.text('Listas'));
     await tapAndWait(tester, find.text('Descargas'));
     expect(find.text('Tema a'), findsOneWidget);
     expect(find.text('Tema b'), findsNothing);
+  });
+
+  testWidgets('la cuenta dice quién entró y pregunta antes de salir', (tester) async {
+    await open(tester);
+    await tapAndWait(tester, find.byTooltip('Tu cuenta'));
+    expect(find.text('ana@test.com'), findsOneWidget);
+    // El canal se creó en la web después de entrar en el teléfono.
+    expect(phone.account.user.value.handle, 'ana');
+    await tapAndWait(tester, find.text('Cerrar sesión'));
+    expect(find.text('¿Cerrar sesión?'), findsOneWidget);
+  });
+
+  testWidgets('las listas entran con letra grande y se abren', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester);
+    server.playlists = [
+      {
+        'id': 'l1',
+        'name': 'Asado',
+        'item_ids': ['a', 'b', 'c', 'v'],
+      },
+    ];
+    await tester.runAsync(phone.account.library.refresh);
+    await tester.pump();
+    await tapAndWait(tester, find.text('Listas'));
+    await tester.scrollUntilVisible(
+      find.text('Asado'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.text('Asado'));
+    await tester.pump();
+    await tapAndWait(tester, find.text('Asado'));
+    expect(find.text('4 temas'), findsOneWidget);
+    expect(find.text('Tema a'), findsOneWidget);
   });
 
   testWidgets('crea una lista y le agrega un tema', (tester) async {
@@ -180,5 +228,47 @@ void main() {
     // Lo que no tiene letra no muestra el botón.
     await tapAndWait(tester, find.byTooltip('Siguiente').last);
     expect(find.byTooltip('Letra'), findsNothing);
+  });
+
+  testWidgets('cambia el título y la imagen de un tema', (tester) async {
+    const system = MethodChannel('app/sistema');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      system,
+      (call) async => call.method == 'elegirImagen' ? pixel : null,
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(system, null));
+    await open(tester);
+    await tapAndWait(tester, find.byTooltip('Más opciones para Tema a'));
+    await tapAndWait(tester, find.text('Editar datos e imagen'));
+    expect(find.text('Quitar imagen'), findsNothing);
+    await tapAndWait(tester, find.text('Cambiar imagen'));
+    expect(find.bySemanticsLabel('La imagen elegida'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Título'), 'Zamba nueva');
+    await tapAndWait(tester, find.text('Guardar'));
+    await waitFor(tester, () => find.text('Guardar').evaluate().isEmpty);
+    expect(find.text('Zamba nueva'), findsOneWidget);
+    expect(server.sent('PUT /api/media/a/cover'), hasLength(1));
+    expect(phone.account.library['a']!.coverUrl, isNotNull);
+  });
+
+  testWidgets('el temporizador baja el volumen y apaga', (tester) async {
+    await open(tester);
+    await tapAndWait(tester, find.text('Tema a'));
+    await tapAndWait(tester, find.text('Tema a').last);
+    await tapAndWait(tester, find.byTooltip('Temporizador'));
+    await tapAndWait(tester, find.text('En 15 minutos'));
+    expect(find.textContaining('Hasta las'), findsOneWidget);
+    final player = phone.account.player;
+    await tester.pump(const Duration(minutes: 14, seconds: 40));
+    expect(phone.engine.volumes, isEmpty);
+    expect(player.playing, isTrue);
+    for (var i = 0; i < 80; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(player.playing, isFalse);
+    expect(phone.engine.volumes.reduce((a, b) => a < b ? a : b), lessThan(0.1));
+    expect(phone.engine.volumes.last, 1);
+    expect(find.text('Dormir'), findsOneWidget);
   });
 }

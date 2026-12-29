@@ -72,6 +72,12 @@ class _AppState extends State<App> with WidgetsBindingObserver {
     );
     widget.media.attach(account.player, account.covers);
     widget.floating.attach(account.player);
+    account.user.addListener(() {
+      if (_account != account) return;
+      final Session(:server, :token) = session;
+      final user = account.user.value;
+      unawaited(widget.sessions.write(Session(server: server, token: token, user: user)));
+    });
     unawaited(account.open());
     _lastServer = session.server;
     setState(() => _account = account);

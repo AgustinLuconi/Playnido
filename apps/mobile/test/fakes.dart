@@ -63,6 +63,11 @@ Map<String, Object?> foreign(String id) => {
   'license_source_url': 'https://origen.test/$id',
 };
 
+/// Una imagen de un punto.
+final pixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
 /// Un servidor de mentira que anota lo que le piden.
 class FakeServer {
   List<Map<String, Object?>> items = [song('a'), song('b'), song('c'), song('v', kind: 'video')];
@@ -70,6 +75,10 @@ class FakeServer {
   List<Map<String, Object?>> public = [];
   List<Map<String, Object?>> related = [];
   String lyrics = '[00:01.00]Uno\n[00:20.00]Dos';
+  Map<String, Object?> rhythm = {
+    'beats': [0.5, 1, 1.5],
+    'force': [9, 5, 9],
+  };
   List<Map<String, Object?>> playlists = [];
   bool online = true;
   int? failWith;
@@ -80,7 +89,14 @@ class FakeServer {
   late final client = MockClient((request) async {
     if (!online) throw const SocketException('sin red');
     requests.add('${request.method} ${request.url.path}');
-    bodies.add(request.body.isEmpty ? null : jsonDecode(request.body));
+    final isPicture = request.headers['Content-Type'] == 'image/jpeg';
+    bodies.add(
+      request.bodyBytes.isEmpty
+          ? null
+          : isPicture
+          ? request.bodyBytes
+          : jsonDecode(request.body),
+    );
     headers.add(request.headers);
     if (failWith != null) return _json({'detail': 'No se pudo.'}, failWith!);
     final path = request.url.path;
@@ -104,6 +120,7 @@ class FakeServer {
         '/api/media' => _json({'items': items, 'saved': saved}),
         '/api/recommendations' => _json(public.reversed.toList()),
         _ when path.endsWith('/related') => _json(related),
+        _ when path.endsWith('/rhythm') => _json(rhythm),
         _ when path.endsWith('/lyrics') => _json({'text': lyrics}),
         '/api/explore' || '/api/channels/eva/media' => _json({
           // De a una, para probar que siga pidiendo.
@@ -124,8 +141,15 @@ class FakeServer {
           'following': requests.contains('PUT /api/channels/eva/follow'),
           'mine': false,
         }),
+        '/api/auth/me' => _json({
+          'id': 'u1',
+          'email': 'ana@test.com',
+          'name': 'Ana',
+          'handle': 'ana',
+        }),
         '/api/playlists' => _json(playlists),
         '/api/history' => _json(<Object>[]),
+        _ when path.startsWith('/archivos/') => http.Response.bytes(pixel, 200),
         _ => http.Response('', 404),
       };
     }
@@ -142,6 +166,12 @@ class FakeServer {
         'item_ids': <String>[],
       }, 201);
     }
+    if (RegExp(r'^/api/media/(\w+)(/cover)?$').firstMatch(path) case final match?) {
+      final changes = match[2] == null
+          ? (bodies.last! as Map).cast<String, Object?>()
+          : {'cover_url': isPicture ? '/archivos/cover-${requests.length}.jpg?firma=1' : null};
+      items = items.map((item) => item['id'] == match[1] ? {...item, ...changes} : item).toList();
+    }
     return http.Response('', 204);
   });
 
@@ -155,6 +185,8 @@ class FakeEngine implements Engine {
   @override
   final state = ValueNotifier(const EngineState());
   final loaded = <(Uri, Duration)>[];
+  final volumes = <double>[];
+  final prepared = <Uri>[];
   bool fails = false;
 
   @override
@@ -186,11 +218,15 @@ class FakeEngine implements Engine {
   void interrupt() => _set(playing: false);
 
   @override
+  void prepare(Uri source) => prepared.add(source);
+  @override
   Future<void> play() async => _set(playing: true);
   @override
   Future<void> pause() async => _set(playing: false);
   @override
   Future<void> seek(Duration position) async => _set(position: position);
+  @override
+  Future<void> setVolume(double volume) async => volumes.add(volume);
   @override
   Future<void> unload() async => state.value = const EngineState();
   @override

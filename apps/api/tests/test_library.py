@@ -193,6 +193,48 @@ def test_edit_and_delete(
     assert not (storage.root / item_id).exists()
 
 
+def test_change_and_remove_the_cover(
+    ana: TestClient,
+    sign_up: Callable[[str], TestClient],
+    convert: Convert,
+    make_audio: MakeAudio,
+    make_image: Callable[..., bytes],
+    storage: LocalStorage,
+) -> None:
+    item_id = upload(ana, make_audio("tapa.mp3", cover=True))
+    url = f"/api/media/{item_id}/cover"
+    folder = storage.root / item_id
+
+    def cover() -> bytes:
+        return bytes(ana.get(only_item(ana)["cover_url"]).content)
+
+    # Elegida antes de convertir, le gana a la que trae el archivo.
+    assert ana.put(url, content=make_image("png")).status_code == 204
+    convert()
+    first = cover()
+    assert first.startswith(b"\xff\xd8\xff")
+    assert len(list(folder.iterdir())) == 2
+
+    before = only_item(ana)["cover_url"].split("?")[0]
+    assert ana.put(url, content=make_image("webp", color="blue")).status_code == 204
+    assert only_item(ana)["cover_url"].split("?")[0] != before
+    assert cover() != first
+    assert len(list(folder.iterdir())) == 2
+
+    # Lo que no sirve no toca la que hay.
+    kept = cover()
+    assert "JPG" in ana.put(url, content=b"<svg/>").json()["detail"]
+    assert "dañada" in ana.put(url, content=b"\xff\xd8\xff nada").json()["detail"]
+    assert ana.put(url, content=b"").status_code == 400
+    assert ana.put(url, content=b"\xff\xd8\xff" + bytes(11 * 1024 * 1024)).status_code == 413
+    assert cover() == kept
+    assert sign_up("beto@test.com").put(url, content=make_image("png")).status_code == 404
+
+    assert ana.delete(url).status_code == 204
+    assert only_item(ana)["cover_url"] is None
+    assert len(list(folder.iterdir())) == 1
+
+
 def test_deleting_before_the_conversion_leaves_nothing(
     ana: TestClient, convert: Convert, make_audio: MakeAudio, storage: LocalStorage
 ) -> None:

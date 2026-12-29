@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     # Tope entre todas las cuentas, para no pasarse de lo gratis. 0 es sin tope.
     total_storage_mb: int = 0
     max_uploads_per_day: int = 50
+    max_cover_mb: int = 10
+    max_covers_per_hour: int = 60
 
     # Con esta cantidad de reclamos aceptados, la cuenta no puede publicar más.
     max_strikes: int = 3

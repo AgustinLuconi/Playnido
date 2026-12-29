@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronDown } from 'lucide-react'
+import { X } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { api, type MediaItem } from '../lib/api.ts'
 import { lineAt, parseLyrics } from '../lib/lrc.ts'
@@ -19,25 +19,23 @@ export function LyricsPanel({ item, onClose }: { item: MediaItem; onClose: () =>
       ?.querySelector('[aria-current]')
       ?.scrollIntoView({ block: 'center', behavior: calm ? 'instant' : 'smooth' })
   }, [current])
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   return (
     <section
       aria-label="Letra"
-      className="fixed inset-0 z-[6] flex flex-col bg-shell pb-[calc(6.75rem+env(safe-area-inset-bottom))]"
+      className="flex min-h-0 flex-1 flex-col"
     >
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-2 px-4 pt-3">
-        <h2 className="min-w-0 flex-1 truncate font-semibold">{item.title}</h2>
-        <button type="button" className="btn-icon" aria-label="Cerrar letra" onClick={onClose}>
-          <ChevronDown className="size-6" />
-        </button>
-      </div>
+      <button
+        type="button"
+        className="btn-quiet -ml-3 self-start px-3"
+        aria-label="Cerrar letra"
+        onClick={onClose}
+      >
+        <X className="size-5" aria-hidden="true" />
+        Letra
+      </button>
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-3xl px-4 pt-6 pb-[40vh] text-2xl leading-snug font-semibold md:text-4xl">
+        <div className="pt-3 pb-[30vh] text-2xl leading-snug font-semibold md:text-4xl">
           {lyrics.isPending && <p className="text-soft">Cargando…</p>}
           {lyrics.error && (
             <p role="alert" className="text-base text-alert">
@@ -55,7 +53,7 @@ export function LyricsPanel({ item, onClose }: { item: MediaItem; onClose: () =>
                 type="button"
                 aria-current={index === current || undefined}
                 onClick={() => player.seek(at)}
-                className={`block w-full py-2 text-left transition-colors ${index === current ? 'text-ink' : 'text-soft/75 hover:text-soft'}`}
+                className={`block w-full py-2 text-left transition-colors ${index === current ? 'text-ink' : 'text-ink/55 hover:text-ink/80'}`}
               >
                 {text || <span aria-label="Música">♪</span>}
               </button>

@@ -11,6 +11,7 @@ import logging
 import subprocess
 import tempfile
 import threading
+from array import array
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -286,3 +287,56 @@ def extract_cover(source: Path, folder: Path, settings: Settings, *, at: float =
     except ConversionError:
         return None  # Una tapa rota no tiene que frenar la conversión.
     return target if target.is_file() else None
+
+
+# Cómo empieza cada formato de imagen que se acepta, y con qué lo lee FFmpeg.
+_IMAGES = {b"\xff\xd8\xff": "jpeg_pipe", b"\x89PNG\r\n\x1a\n": "png_pipe", b"RIFF": "webp_pipe"}
+
+
+def make_cover(image: bytes, folder: Path, settings: Settings) -> Path:
+    """Una tapa a partir de la imagen que eligió la persona. Siempre queda en JPEG y chica."""
+    kind = next((reader for start, reader in _IMAGES.items() if image.startswith(start)), None)
+    if kind is None:
+        raise ConversionError("Esa imagen no se puede usar. Probá con una JPG, PNG o WEBP.")
+    source, target = folder / "imagen", folder / "cover.jpg"
+    source.write_bytes(image)
+    # Lo transparente queda sobre blanco, que en JPEG si no sale negro.
+    scale = (
+        "scale='min(640,iw)':'min(640,ih)':force_original_aspect_ratio=decrease,format=rgba,"
+        "split[a][b];[a]drawbox=c=white:replace=1:t=fill[c];[c][b]overlay=format=auto"
+    )
+    quick = settings.model_copy(update={"audio_timeout_seconds": 30})
+    try:
+        _run(
+            [settings.ffmpeg_path, "-v", "error", "-nostdin", "-y"]
+            + ["-protocol_whitelist", "file", "-max_pixels", "60000000"]
+            + ["-f", kind, "-i", f"file:{source}", "-frames:v", "1"]
+            + ["-filter_complex", scale, "-q:v", "3", str(target)],
+            quick,
+        )
+    except ConversionError as error:
+        raise ConversionError("No pudimos leer la imagen. Puede estar dañada.") from error
+    return target
+
+
+def read_levels(source: Path, rate: int, settings: Settings) -> list[array[float]]:
+    """Cuánto suenan los graves, los medios y los agudos, `rate` veces por segundo."""
+    # Con el valor absoluto suavizado queda el volumen de cada parte.
+    level = "aeval=abs(val(0)):c=same,lowpass=f=15"
+    filters = [
+        "[0:a:0]aformat=channel_layouts=mono,aresample=11025,asplit=3[a][b][c]",
+        f"[a]lowpass=f=150,{level}[low]",
+        f"[b]highpass=f=150,lowpass=f=2000,{level}[mid]",
+        f"[c]highpass=f=2000,{level}[high]",
+        "[low][mid][high]join=inputs=3:channel_layout=3.0:map=0.0-FL|1.0-FR|2.0-FC,aresample=1000[out]",
+    ]
+    data = _run(
+        [settings.ffmpeg_path, "-v", "error", "-nostdin", *_safe_input(source)]
+        + ["-filter_complex", ";".join(filters), "-map", "[out]", "-f", "f32le", "-"],
+        settings,
+    )
+    samples = array("f")
+    samples.frombytes(data[: len(data) // 12 * 12])
+    # Al suavizar, FFmpeg puede pasarse apenas por debajo de cero.
+    step = 3 * (1000 // rate)
+    return [array("f", (max(0.0, value) for value in samples[band::step])) for band in range(3)]

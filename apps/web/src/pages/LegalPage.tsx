@@ -10,8 +10,8 @@ import { api } from '../lib/api.ts'
 
 function Page({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <article className="mt-8 max-w-[65ch] [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_li]:mt-1 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
-      <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+    <article className="max-w-[65ch] [&_h2]:mt-8 [&_h2]:text-xl [&_h2]:font-semibold [&_li]:mt-1 [&_p]:mt-3 [&_ul]:mt-3 [&_ul]:list-disc [&_ul]:pl-5">
+      <h1 className="page-title">{title}</h1>
       {children}
     </article>
   )

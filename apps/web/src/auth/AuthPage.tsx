@@ -4,7 +4,8 @@ import { BRAND } from '../brand.ts'
 import { api, type User } from '../lib/api.ts'
 import { Link } from '../lib/Link.tsx'
 import { navigate } from '../lib/router.ts'
-import { Egg } from '../library/Cover.tsx'
+import { Bird } from '../library/Bird.tsx'
+import { birdTint } from '../library/Cover.tsx'
 
 const NEST = ['zamba', 'cueca', 'tonada', 'gato', 'vidala']
 
@@ -52,11 +53,13 @@ export function AuthPage({
       <div>
         <div className="flex items-end" aria-hidden="true">
           {NEST.map((id, index) => (
-            <Egg
+            <span
               key={id}
-              id={id}
-              className={`size-20 md:size-28 ${index ? '-ml-8 md:-ml-10' : ''}`}
-            />
+              className={`bird-tint size-16 overflow-hidden rounded-full ring-4 ring-shell [--tint:80%] md:size-24 ${index ? '-ml-3 md:-ml-4' : ''}`}
+              style={birdTint(id)}
+            >
+              <Bird id={id} className="h-full w-full" />
+            </span>
           ))}
         </div>
         <h1 className="mt-4 text-5xl leading-none font-bold tracking-tight md:text-7xl">{BRAND}</h1>

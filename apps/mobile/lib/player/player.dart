@@ -6,6 +6,7 @@ import '../api.dart';
 import '../downloads.dart';
 import '../library.dart';
 import '../models.dart';
+import '../rhythm.dart';
 import 'engine.dart';
 import 'queue.dart';
 import 'resume.dart';
@@ -23,6 +24,13 @@ class Player extends ChangeNotifier {
   /// Cuánto hay que escuchar para que quede en el historial.
   static const _countsAfter = Duration(seconds: 10);
 
+  /// Cuánto tarda en bajar el volumen antes de apagarse sola, y en cuántos pasos.
+  static const _fade = Duration(seconds: 10);
+  static const _fadeSteps = 40;
+
+  /// Cuánto antes del final se prepara lo que sigue.
+  static const _ahead = Duration(seconds: 20);
+
   final Library _library;
   final Downloads _downloads;
   final Sources _sources;
@@ -37,6 +45,12 @@ class Player extends ChangeNotifier {
   bool _ended = false;
   bool _hasAudio = false;
   int _request = 0;
+  Timer? _sleep;
+  DateTime? _sleepAt;
+  bool _sleepAtEnd = false;
+
+  /// Lo que se preparó para después, y de dónde sale. Null si no se pudo.
+  ({String id, bool audioOnly, Future<Found?> source})? _next;
 
   /// El último lugar de la cola para el que ya se buscó con qué seguir.
   int? _extended;
@@ -51,6 +65,9 @@ class Player extends ChangeNotifier {
 
   /// La posición va aparte: cambia varias veces por segundo y casi nada más la necesita.
   final position = ValueNotifier(Duration.zero);
+
+  /// La posición en cada instante, para dibujar con la música.
+  final clock = SmoothClock();
 
   PlayQueue get queue => _queue;
   Media? get current => _queue.current == null ? null : _library[_queue.current!.id];
@@ -74,6 +91,49 @@ class Player extends ChangeNotifier {
   }
 
   Widget view() => _engine.view();
+
+  /// A qué hora se apaga sola, si se le pidió.
+  DateTime? get sleepAt => _sleepAt;
+
+  /// Si se apaga cuando termine lo que suena.
+  bool get sleepAtEnd => _sleepAtEnd;
+
+  void sleepIn(Duration time) {
+    _clearSleep();
+    _sleepAt = DateTime.now().add(time);
+    _sleep = Timer(time - _fade, _fallAsleep);
+    notifyListeners();
+  }
+
+  void sleepWhenDone() {
+    _clearSleep();
+    _sleepAtEnd = true;
+    notifyListeners();
+  }
+
+  void cancelSleep() {
+    _clearSleep();
+    notifyListeners();
+  }
+
+  void _clearSleep() {
+    _sleep?.cancel();
+    if (_sleepAt != null) unawaited(_engine.setVolume(1));
+    _sleep = null;
+    _sleepAt = null;
+    _sleepAtEnd = false;
+  }
+
+  void _fallAsleep() {
+    var left = _fadeSteps;
+    _sleep = Timer.periodic(_fade ~/ _fadeSteps, (_) async {
+      left--;
+      if (left > 0) return _engine.setVolume(left / _fadeSteps);
+      _sleep?.cancel();
+      await pause();
+      cancelSleep();
+    });
+  }
 
   bool _playable(String id) =>
       (_library[id]?.isReady ?? false) && (!_library.offline || _downloads.isReady(id));
@@ -179,9 +239,11 @@ class Player extends ChangeNotifier {
 
   Future<void> stop() async {
     _savePosition();
+    _clearSleep();
     _request++;
     _queue = PlayQueue.empty;
     _wanted = _loading = false;
+    _next = null;
     error = null;
     position.value = Duration.zero;
     notifyListeners();
@@ -239,7 +301,11 @@ class Player extends ChangeNotifier {
     try {
       // Que lo anterior no siga sonando mientras se busca lo nuevo.
       await _engine.pause();
-      final source = await _sources.find(item, audioOnly: _audioOnly);
+      final next = _next;
+      _next = null;
+      Found? source;
+      if (next?.id == item.id && next?.audioOnly == _audioOnly) source = await next!.source;
+      source ??= await _sources.find(item, audioOnly: _audioOnly);
       if (request != _request) return;
       _hasAudio = source.hasAudio;
       await _engine.load(source.uri, from);
@@ -257,6 +323,31 @@ class Player extends ChangeNotifier {
         _loading = false;
         notifyListeners();
       }
+    }
+  }
+
+  /// Cerca del final va cargando lo que sigue, para pasar casi sin silencio.
+  Future<void> _prepareNext(Duration now) async {
+    if (_repeat == Repeat.one || _sleepAtEnd || _engine.state.value.buffering) return;
+    if (duration - now > _ahead) return;
+    final index = _queue.neighbor(1, _repeat);
+    if (index == null || index == _queue.index) return;
+    final item = _library[_queue.entries[index].id];
+    final audioOnly = _audioOnly;
+    if (item == null || (_next?.id == item.id && _next?.audioOnly == audioOnly)) return;
+    final source = _findAhead(item, audioOnly);
+    _next = (id: item.id, audioOnly: audioOnly, source: source);
+    final found = await source;
+    if (found == null || _next?.source != source) return;
+    // Con los videos alcanza con el enlace: dos a la vez es mucho para algunos teléfonos.
+    if (!item.isVideo || (audioOnly && found.hasAudio)) _engine.prepare(found.uri);
+  }
+
+  Future<Found?> _findAhead(Media item, bool audioOnly) async {
+    try {
+      return await _sources.find(item, audioOnly: audioOnly);
+    } on Object {
+      return null;
     }
   }
 
@@ -282,6 +373,9 @@ class Player extends ChangeNotifier {
     final state = _engine.state.value;
     final before = _before;
     _before = state;
+    if (state.position != before.position || state.playing != before.playing) {
+      clock.report(state.position, playing: state.playing);
+    }
     if (_loading || current == null) return;
 
     if (state.failed && !before.failed) return _onFailed();
@@ -312,6 +406,7 @@ class Player extends ChangeNotifier {
     if (step > Duration.zero && step < const Duration(seconds: 2)) _listened += step;
     _lastPosition = position.value = now;
     if (_listened >= _countsAfter) _count();
+    unawaited(_prepareNext(now));
     if ((now - _saved).abs() >= _saveEvery) {
       _retried = false; // Ya anduvo un rato: si vuelve a fallar, reintenta.
       _savePosition();
@@ -322,6 +417,10 @@ class Player extends ChangeNotifier {
     _count();
     position.value = duration;
     _savePosition();
+    if (_sleepAtEnd) {
+      _wanted = false;
+      return cancelSleep();
+    }
     if (_repeat == Repeat.one || (_repeat == Repeat.all && _queue.entries.length == 1)) {
       _counted = false;
       _listened = Duration.zero;
@@ -358,6 +457,7 @@ class Player extends ChangeNotifier {
   @override
   void dispose() {
     _request++;
+    _sleep?.cancel();
     _library.removeListener(_onLibrary);
     _engine.state.removeListener(_onEngine);
     _engine.dispose();
