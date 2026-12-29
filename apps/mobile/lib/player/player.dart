@@ -304,7 +304,9 @@ class Player extends ChangeNotifier {
       final next = _next;
       _next = null;
       final isReady = next?.id == item.id && next?.audioOnly == _audioOnly;
-      final source = (isReady ? await next!.source : null) ?? await _sources.find(item, audioOnly: _audioOnly);
+      final source =
+          (isReady ? await next!.source : null) ??
+          await _sources.find(item, audioOnly: _audioOnly);
       if (request != _request) return;
       _hasAudio = source.hasAudio;
       await _engine.load(source.uri, from);
